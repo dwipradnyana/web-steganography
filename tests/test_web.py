@@ -8,18 +8,23 @@ from PIL import Image
 MESSAGE = "Halo, ini pesan rahasia!"
 
 
-def embed(client, image, message=MESSAGE, filename="foto.jpg"):
+PASSWORD = "kata sandi"
+
+
+def embed(client, image, message=MESSAGE, filename="foto.jpg", password=PASSWORD):
     return client.post("/embed", data={
         "file": (io.BytesIO(image), filename),
         "message": (
             io.BytesIO(message if isinstance(message, bytes) else message.encode()),
             "pesan.txt",
         ),
+        "password": password,
     })
 
 
-def extract(client, image, filename="stego.jpg"):
-    return client.post("/extract", data={"file": (io.BytesIO(image), filename)})
+def extract(client, image, filename="stego.jpg", password=PASSWORD):
+    return client.post("/extract", data={
+        "file": (io.BytesIO(image), filename), "password": password})
 
 
 def stego_url(response):
@@ -162,6 +167,19 @@ def test_extract_from_flat_image(client):
 def test_metrics_are_shown(client, cover_jpg):
     text = re.sub(r"<[^>]+>|\s+", " ", embed(client, cover_jpg).text)
     text = re.sub(r"\s+", " ", text)
-    assert re.search(r"Original image [\d.]+ [\d.]+ dB", text)
-    assert re.search(r"JPEG without message [\d.]+ [\d.]+ dB", text)
+    for name in ("Stego image vs original image", "Stego image vs JPEG without message",
+                 "Plain F3 vs JPEG without message"):
+        assert re.search(name + r" [\d.]+ [\d.]+ dB", text)
     assert re.search(rf"{len(MESSAGE)} of about \d+ bytes", text)
+
+
+def test_wrong_password(client, cover_jpg):
+    image = client.get(stego_url(embed(client, cover_jpg))).data
+    response = extract(client, image, password="salah")
+    assert "password is wrong" in error_text(response)
+    assert MESSAGE not in response.text
+
+
+def test_password_is_required(client, cover_jpg):
+    assert "password" in error_text(embed(client, cover_jpg, password=""))
+    assert "password" in error_text(extract(client, cover_jpg, password=""))

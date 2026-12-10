@@ -10,7 +10,8 @@ from werkzeug.utils import secure_filename
 app_directory = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(app_directory, 'app'))
 
-from jsteg_f3 import Decoder, Encoder, MessageTooLong
+import stego_sa
+from jsteg_f3 import Encoder, MessageTooLong
 from psnr import compare
 
 app = Flask(__name__)
@@ -60,19 +61,34 @@ def read_message(file):
     return text.encode('utf-8')
 
 
-def measure(encoder, stego):
-    cover = io.BytesIO()
+def measure(encoder, stego, message):
+    cover, plain_f3 = io.BytesIO(), io.BytesIO()
     encoder.write_cover(cover)
-    stego_image = Image.open(stego)
+    cover_image, stego_image = Image.open(cover), Image.open(stego)
+    comparisons = [
+        ('Stego image vs original image', *compare(encoder.image, stego_image)),
+        ('Stego image vs JPEG without message', *compare(cover_image, stego_image)),
+    ]
+    try:
+        encoder.out = plain_f3
+        encoder.write(message)
+        comparisons.append(
+            ('Plain F3 vs JPEG without message', *compare(cover_image, Image.open(plain_f3))))
+    except MessageTooLong:
+        pass
     return {
         'quality': QUALITY_DEFAULT,
-        'message_bytes': len(encoder.data),
-        'capacity_bytes': encoder.capacity(),
-        'comparisons': [
-            ('Original image', *compare(encoder.image, stego_image)),
-            ('JPEG without message', *compare(Image.open(cover), stego_image)),
-        ],
+        'message_bytes': len(message),
+        'capacity_bytes': stego_sa.capacity(encoder),
+        'comparisons': comparisons,
     }
+
+
+def get_password():
+    password = request.form.get('password', '')
+    if not password:
+        raise InvalidInput('Please enter a password.')
+    return password
 
 
 @app.errorhandler(413)
@@ -95,6 +111,7 @@ def encode():
     try:
         file = get_upload('file', 'cover image', IMAGE_EXTENSIONS)
         data = read_message(get_upload('message', 'message', MESSAGE_EXTENSIONS))
+        password = get_password()
         image = read_cover(file)
     except InvalidInput as error:
         return render_template('embed.html', error=error)
@@ -104,8 +121,8 @@ def encode():
         # would recompress the JPEG and destroy the embedded message.
         stego = io.BytesIO()
         encoder = Encoder(image, QUALITY_DEFAULT, stego)
-        encoder.write(data)
-        metrics = measure(encoder, stego)
+        stego_sa.embed(encoder, data, password, stego)
+        metrics = measure(encoder, stego, data)
     except MessageTooLong as error:
         return render_template('embed.html', error=(
             f'The message is too long: it is {len(data)} bytes, but only about '
@@ -136,21 +153,17 @@ def decode():
 
     try:
         file = get_upload('file', 'stego image', IMAGE_EXTENSIONS)
+        password = get_password()
     except InvalidInput as error:
         return render_template('extract.html', error=error)
 
-    # An image without a message yields a random length and random bytes, so the
-    # decoder fails in many ways, or returns something that is not UTF-8 text.
     try:
-        output = io.BytesIO()
-        Decoder(file.read(), output).read()
-        message = output.getvalue().decode('utf-8')
-    except Exception as error:
+        message = stego_sa.extract(file.read(), password).decode('utf-8')
+    except (stego_sa.MessageNotFound, UnicodeDecodeError) as error:
         app.logger.info('Extraction failed: %r', error)
-        message = ''
-    if not message:
-        return render_template(
-            'extract.html', error='No readable message was found in this image.')
+        return render_template('extract.html', error=(
+            'No readable message was found. The password is wrong, or the image '
+            'has no message or was changed after embedding.'))
 
     return render_template('extract.html', decoded_message=message)
 

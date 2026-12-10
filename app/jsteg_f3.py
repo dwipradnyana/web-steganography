@@ -33,13 +33,13 @@ class Encoder:
         self.data = data
         self.stego_coeff = list(self.cover_coeff)
         self.embedData_f3()
-        self._write_jpeg(self.stego_coeff, self.out)
+        self.write_coeff(self.stego_coeff, self.out)
 
     def write_cover(self, out):
         """Write the same JPEG without a message, to measure the embedding alone."""
-        self._write_jpeg(self.cover_coeff, out)
+        self.write_coeff(self.cover_coeff, out)
 
-    def _write_jpeg(self, coeff, out):
+    def write_coeff(self, coeff, out):
         self.jpeg_encoder.coeff = coeff
         self.jpeg_encoder.out = out
         self.jpeg_encoder.writeHeads()

@@ -1,7 +1,19 @@
 # Web Steganography
 
 Aplikasi web Flask untuk menyembunyikan pesan teks di gambar JPEG memakai
-algoritma F3 pada koefisien DCT, lalu mengekstraknya kembali.
+algoritma F3 pada koefisien DCT, lalu mengekstraknya kembali dengan password.
+
+## Cara kerja
+
+1. Pesan dienkripsi dengan AES-256-GCM. Kuncinya dibuat dari password (scrypt).
+2. Koefisien AC dibagi menjadi 16 kelompok: 8 rentang frekuensi untuk luminance dan
+   8 untuk chrominance. Password menentukan urutan koefisien di dalam tiap kelompok.
+3. Simulated Annealing mencari urutan kelompok dengan perkiraan MSE terkecil.
+   Tetangga sebuah solusi adalah urutan yang dua kelompoknya ditukar.
+4. Urutan terbaik disimpan di header, jadi penerima hanya butuh password.
+
+Header dan enkripsi menambah 40 byte ke setiap pesan. Kodenya ada di
+`app/stego_sa.py`, dan parameter Simulated Annealing ada di bagian atas file itu.
 
 ## Menjalankan (Windows PowerShell)
 
@@ -30,7 +42,10 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-## CLI
+## CLI (F3 biasa)
+
+CLI ini memakai F3 tanpa password dan tanpa Simulated Annealing, untuk pembanding.
+Hasilnya tidak bisa dibaca lewat web, dan sebaliknya.
 
 ```powershell
 python app/jsteg_f3.py encode -i foto.jpg -f pesan.txt -o stego.jpg
