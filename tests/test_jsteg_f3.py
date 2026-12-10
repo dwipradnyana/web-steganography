@@ -1,25 +1,68 @@
 import io
 
 import pytest
-from jsteg_f3 import Decoder, Encoder
+from PIL import Image
+
+from jsteg_f3 import Decoder, Encoder, MessageTooLong
 
 
-@pytest.mark.parametrize("message", ["A", "Halo, ini pesan rahasia!\nBaris kedua."])
-def test_embed_then_extract(cover, message):
+def embed(image, message):
     stego = io.BytesIO()
-    Encoder(cover, 50, stego).write(message)
+    Encoder(image, 50, stego).write(message)
+    return stego.getvalue()
 
-    out = io.StringIO()
-    Decoder(stego.getvalue(), out).read()
 
-    assert out.getvalue() == message
+def extract(stego):
+    out = io.BytesIO()
+    Decoder(stego, out).read()
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("message", [
+    b"A",
+    b"Halo, ini pesan rahasia!\nBaris kedua.",
+    "é ü 🔒 日本".encode("utf-8"),
+    bytes(range(256))[:60],
+])
+def test_embed_then_extract(cover, message):
+    assert extract(embed(cover, message)) == message
 
 
 def test_tall_portrait_image(cover):
-    stego = io.BytesIO()
-    Encoder(cover.resize((33, 150)), 50, stego).write("portrait")
+    assert extract(embed(cover.resize((33, 150)), b"portrait")) == b"portrait"
 
-    out = io.StringIO()
-    Decoder(stego.getvalue(), out).read()
 
-    assert out.getvalue() == "portrait"
+@pytest.mark.parametrize("mode", ["L", "RGBA", "CMYK", "P", "1"])
+def test_non_rgb_images(cover, mode):
+    assert extract(embed(cover.convert(mode), b"mode")) == b"mode"
+
+
+def test_exif_orientation_is_applied(cover):
+    source = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6  # putar 90 derajat, seperti foto portrait dari HP
+    cover.save(source, "JPEG", quality=95, exif=exif)
+    stego = embed(Image.open(source), b"putar")
+    assert Image.open(io.BytesIO(stego)).size == (48, 64)
+
+
+def test_capacity_boundary(cover):
+    """Semua panjang pesan harus utuh, atau ditolak: tidak boleh hilang diam-diam."""
+    rejected = 0
+    for length in range(1, 1200, 7):
+        message = (b"pesan rahasia " * 100)[:length]
+        try:
+            stego = embed(cover, message)
+        except MessageTooLong as error:
+            assert 0 < error.capacity < length
+            rejected += 1
+        else:
+            assert rejected == 0
+            assert extract(stego) == message
+    assert rejected > 0
+
+
+def test_flat_image_has_no_capacity():
+    with pytest.raises(MessageTooLong) as error:
+        embed(Image.new("RGB", (64, 64), "white"), b"x")
+    assert error.value.capacity == 0

@@ -3,6 +3,7 @@ import io
 import re
 
 import pytest
+from PIL import Image
 
 MESSAGE = "Halo, ini pesan rahasia!"
 
@@ -10,7 +11,10 @@ MESSAGE = "Halo, ini pesan rahasia!"
 def embed(client, image, message=MESSAGE, filename="foto.jpg"):
     return client.post("/embed", data={
         "file": (io.BytesIO(image), filename),
-        "message": (io.BytesIO(message.encode()), "pesan.txt"),
+        "message": (
+            io.BytesIO(message if isinstance(message, bytes) else message.encode()),
+            "pesan.txt",
+        ),
     })
 
 
@@ -74,3 +78,82 @@ def test_extract_errors_stay_on_extract_page(client):
     ):
         assert 'role="alert"' in response.text
         assert "Extract Message</h1>" in response.text
+
+
+def error_text(response):
+    match = re.search(r'role="alert".*?<p>(.*?)</p>', response.text, re.S)
+    assert match, "pesan error tidak tampil"
+    return html.unescape(match.group(1))
+
+
+def jpeg(image):
+    buffer = io.BytesIO()
+    image.save(buffer, "JPEG", quality=95)
+    return buffer.getvalue()
+
+
+def test_non_ascii_message(client, cover_jpg):
+    message = "é ü 🔒 日本"
+    url = stego_url(embed(client, cover_jpg, message))
+    assert message in extract(client, client.get(url).data).text
+
+
+def test_grayscale_cover(client, cover):
+    url = stego_url(embed(client, jpeg(cover.convert("L"))))
+    assert MESSAGE in extract(client, client.get(url).data).text
+
+
+def test_message_too_long(client, cover_jpg, tmp_path):
+    error = error_text(embed(client, cover_jpg, "x" * 5000))
+    assert "too long" in error and "5000 bytes" in error
+    assert not list(tmp_path.rglob("*.jpg"))
+
+
+def test_empty_message(client, cover_jpg):
+    assert "empty" in error_text(embed(client, cover_jpg, ""))
+
+
+def test_message_must_be_utf8(client, cover_jpg):
+    assert "UTF-8" in error_text(embed(client, cover_jpg, b"caf\xe9"))
+
+
+def test_utf8_bom_is_dropped(client, cover_jpg):
+    url = stego_url(embed(client, cover_jpg, b"\xef\xbb\xbfhalo"))
+    text = extract(client, client.get(url).data).text
+    assert "halo" in text and "\ufeff" not in text
+
+
+def test_image_and_message_types_are_not_interchangeable(client, cover_jpg):
+    assert ".jpg" in error_text(embed(client, cover_jpg, filename="foto.txt"))
+    assert ".jpg" in error_text(extract(client, cover_jpg, filename="foto.txt"))
+    response = client.post("/embed", data={
+        "file": (io.BytesIO(cover_jpg), "foto.jpg"),
+        "message": (io.BytesIO(cover_jpg), "pesan.jpg"),
+    })
+    assert ".txt" in error_text(response)
+
+
+def test_invalid_image(client):
+    assert "valid image" in error_text(embed(client, b"bukan gambar"))
+
+
+def test_image_with_too_many_pixels(client):
+    huge = jpeg(Image.new("L", (5000, 5000)))
+    assert "megapixels" in error_text(embed(client, huge))
+
+
+@pytest.mark.parametrize("path, title", [("/embed", "Embed"), ("/extract", "Extract")])
+def test_upload_size_limit(client, path, title):
+    response = client.post(path, data={"file": (io.BytesIO(b"x" * 11_000_000), "a.jpg")})
+    assert response.status_code == 413
+    assert "10 MB" in error_text(response)
+    assert f"{title} Message</h1>" in response.text
+
+
+def test_extract_from_ordinary_image(client, cover_jpg):
+    assert "No readable message" in error_text(extract(client, cover_jpg))
+
+
+def test_extract_from_flat_image(client):
+    flat = jpeg(Image.new("RGB", (64, 64), "white"))
+    assert "No readable message" in error_text(extract(client, flat))

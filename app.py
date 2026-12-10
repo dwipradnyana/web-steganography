@@ -4,32 +4,66 @@ import sys
 from uuid import uuid4
 
 from flask import Flask, render_template, request, send_from_directory
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 app_directory = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(app_directory, 'app'))
 
-from jsteg_f3 import Decoder, Encoder
+from jsteg_f3 import Decoder, Encoder, MessageTooLong
 
 app = Flask(__name__)
 
-ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'txt'}
+IMAGE_EXTENSIONS = {'jpg', 'jpeg'}
+MESSAGE_EXTENSIONS = {'txt'}
+MAX_UPLOAD_MB = 10
+MAX_MEGAPIXELS = 16
 QUALITY_DEFAULT = 50
+app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
 app.config['DOWNLOAD_FOLDER'] = os.path.join(app_directory, 'download')
 
 
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+class InvalidInput(Exception):
+    """A problem with the user's input; the text is shown on the page."""
 
 
-def upload_error(*files):
-    """Return an error message if any uploaded file is missing or unsupported."""
-    if any(file is None or file.filename == '' for file in files):
-        return 'Please select every required file.'
-    if not all(allowed_file(file.filename) for file in files):
-        return 'Unsupported file format.'
-    return None
+def get_upload(field, label, extensions):
+    file = request.files.get(field)
+    if file is None or file.filename == '':
+        raise InvalidInput(f'Please select a {label} file.')
+    if file.filename.rpartition('.')[2].lower() not in extensions:
+        allowed = ' or '.join(f'.{extension}' for extension in sorted(extensions, reverse=True))
+        raise InvalidInput(f'The {label} must be a {allowed} file.')
+    return file
+
+
+def read_cover(file):
+    try:
+        image = Image.open(file.stream)
+        width, height = image.size
+        if width * height > MAX_MEGAPIXELS * 1_000_000:
+            raise InvalidInput(f'The image is larger than {MAX_MEGAPIXELS} megapixels.')
+        image.load()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
+        raise InvalidInput('The cover image is not a valid image.')
+    return image
+
+
+def read_message(file):
+    try:
+        text = file.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raise InvalidInput('The message file must be UTF-8 text.')
+    if not text:
+        raise InvalidInput('The message file is empty.')
+    return text.encode('utf-8')
+
+
+@app.errorhandler(413)
+def upload_too_large(error):
+    template = 'extract.html' if request.path == '/extract' else 'embed.html'
+    return render_template(
+        template, error=f'The upload is larger than {MAX_UPLOAD_MB} MB.'), 413
 
 
 @app.route("/")
@@ -42,18 +76,22 @@ def encode():
     if request.method == 'GET':
         return render_template('embed.html')
 
-    file = request.files.get('file')
-    message = request.files.get('message')
-    error = upload_error(file, message)
-    if error:
+    try:
+        file = get_upload('file', 'cover image', IMAGE_EXTENSIONS)
+        data = read_message(get_upload('message', 'message', MESSAGE_EXTENSIONS))
+        image = read_cover(file)
+    except InvalidInput as error:
         return render_template('embed.html', error=error)
 
     try:
-        data = message.read().decode('utf-8')
         # The encoder output must be stored as is: saving it again through PIL
         # would recompress the JPEG and destroy the embedded message.
         stego = io.BytesIO()
-        Encoder(Image.open(file.stream), QUALITY_DEFAULT, stego).write(data)
+        Encoder(image, QUALITY_DEFAULT, stego).write(data)
+    except MessageTooLong as error:
+        return render_template('embed.html', error=(
+            f'The message is too long: it is {len(data)} bytes, but only about '
+            f'{error.capacity} bytes fit in this image.'))
     except Exception:
         app.logger.exception('Embedding failed')
         return render_template(
@@ -78,21 +116,26 @@ def decode():
     if request.method == 'GET':
         return render_template('extract.html')
 
-    file = request.files.get('file')
-    error = upload_error(file)
-    if error:
+    try:
+        file = get_upload('file', 'stego image', IMAGE_EXTENSIONS)
+    except InvalidInput as error:
         return render_template('extract.html', error=error)
 
+    # An image without a message yields a random length and random bytes, so the
+    # decoder fails in many ways, or returns something that is not UTF-8 text.
     try:
-        output = io.StringIO()
+        output = io.BytesIO()
         Decoder(file.read(), output).read()
-    except Exception:
-        app.logger.exception('Extraction failed')
+        message = output.getvalue().decode('utf-8')
+    except Exception as error:
+        app.logger.info('Extraction failed: %r', error)
+        message = ''
+    if not message:
         return render_template(
             'extract.html', error='No readable message was found in this image.')
 
-    return render_template('extract.html', decoded_message=output.getvalue())
+    return render_template('extract.html', decoded_message=message)
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')

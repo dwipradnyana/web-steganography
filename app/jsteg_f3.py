@@ -3,23 +3,35 @@ import io
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from B import ZAGZIG
 from jpeg_decoder import jpegDecoder
 from jpeg_encoder import jpegEncoder
 
 
+class MessageTooLong(ValueError):
+    """The image has too few usable coefficients; `capacity` is how many bytes fit."""
+
+    def __init__(self, capacity):
+        super().__init__(f'Message too long: only about {capacity} bytes fit in this image')
+        self.capacity = capacity
+
+
 class Encoder:
+    """Writes a JPEG of `image` to `out` with a message (bytes) embedded in it."""
+
     def __init__(self, image, quality, out):
         self.out = out
+        # The output has no EXIF data, so the rotation must be applied to the pixels.
+        image = ImageOps.exif_transpose(image).convert('RGB')
         self.jpeg_encoder = jpegEncoder(image, quality, out, 'by: Jatin Mandav')
 
     def write(self, data):
         self.data = data
-        self.jpeg_encoder.writeHeads()
-
         self.embedData_f3()
+
+        self.jpeg_encoder.writeHeads()
         self.jpeg_encoder.writeImage()
 
     def embedData_f3(self):
@@ -37,14 +49,20 @@ class Encoder:
             if coeff[i]!=0:
                 if need_embed==0:
                     if data_index>=len(self.data): break
-                    byte_embed=ord(self.data[data_index])
+                    byte_embed=self.data[data_index]
                     data_index+=1
                     need_embed=8
                 bit_embed=byte_embed&1
                 byte_embed>>=1
                 need_embed-=1
+        else:
+            # The loop only breaks once every bit is embedded.
+            raise MessageTooLong(max(data_index-1,0))
+
 
 class Decoder:
+    """Writes the message (bytes) found in the JPEG `data` to `out`."""
+
     def __init__(self, data, out):
         self.out = out
         self.data = data
@@ -76,7 +94,7 @@ class Decoder:
             if coeff[j]&1: byte_extract|=1<<need_extract
             need_extract+=1
             if need_extract==8:
-                self.out.write(chr(byte_extract&0xff))
+                self.out.write(bytes([byte_extract]))
                 need_extract=0
                 byte_extract=0
                 finish+=1
@@ -98,19 +116,24 @@ def main():
     if method in ('encode', 'e'):
         if not args.datafile or not os.path.exists(args.datafile):
             sys.exit('Data File not Found!')
-        with open(args.datafile, 'r') as file_:
+        with open(args.datafile, 'rb') as file_:
             data = file_.read()
-        with open(args.output or 'stego.jpg', 'wb') as output:
+        output = io.BytesIO()
+        try:
             Encoder(Image.open(args.image), args.quality, output).write(data)
+        except MessageTooLong as error:
+            sys.exit(str(error))
+        with open(args.output or 'stego.jpg', 'wb') as file_:
+            file_.write(output.getvalue())
     elif method in ('decode', 'd'):
         with open(args.image, 'rb') as image:
-            output = io.StringIO()
+            output = io.BytesIO()
             Decoder(image.read(), output).read()
         if args.output:
-            with open(args.output, 'w') as file_:
+            with open(args.output, 'wb') as file_:
                 file_.write(output.getvalue())
         else:
-            print(output.getvalue())
+            sys.stdout.buffer.write(output.getvalue() + b'\n')
     else:
         parser.error('METHOD must be "ENCODE" or "DECODE"')
 
