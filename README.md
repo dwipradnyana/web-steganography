@@ -41,7 +41,7 @@ dipakai di server publik.
 ## Mengubah tampilan
 
 `static/css/main.css` adalah hasil build Tailwind. Kalau memakai class baru di
-`templates/`, build ulang:
+`templates/` atau mengubah `static/src/input.css`, build ulang:
 
 ```powershell
 npm install
@@ -70,3 +70,6 @@ python app/psnr.py foto.jpg stego.jpg
 
 Encoder dan decoder JPEG serta implementasi awal F3 berasal dari kode Jatin Mandav dan
 Yogy Kwan (`app/jsteg_f3.py`, `app/B.py`), lalu dimodifikasi.
+
+Foto contoh di halaman depan berasal dari dataset scikit-image (`data.coffee`, Rachel
+Michetti, CC0). Font Schibsted Grotesk memakai lisensi OFL (`static/fonts/OFL.txt`).

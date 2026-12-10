@@ -174,9 +174,9 @@ def anneal(objective, rng):
     return Annealing(best, start_mse, best_mse)
 
 
-def estimate_capacity(coeff, groups):
+def capacity(encoder):
     """Estimate how many message bytes fit, by filling the image with random bits."""
-    values = np.abs(coeff[np.concatenate(groups)])
+    values = np.abs(encoder.cover_coeff.reshape(-1, 64)[:, 1:])
     rng = random.Random(0)
     bits, bit = 0, rng.getrandbits(1)
     for value in values[values > 0].tolist():
@@ -184,11 +184,6 @@ def estimate_capacity(coeff, groups):
             bits += 1
             bit = rng.getrandbits(1)
     return max(bits // 8 - OVERHEAD_BYTES, 0)
-
-
-def capacity(encoder):
-    coeff = encoder.cover_coeff
-    return estimate_capacity(coeff, group_positions(len(coeff), b''))
 
 
 def build_header(order, payload_length):
@@ -219,8 +214,7 @@ def embed(encoder, message, password, out, rng=None):
         return drop_first(groups, used)
 
     def too_long():
-        fits = estimate_capacity(cover, groups)
-        return MessageTooLong(max(min(fits, len(message) - 1), 0))
+        return MessageTooLong(max(min(capacity(encoder), len(message) - 1), 0))
 
     # How much room the header takes depends slightly on the order it stores, so
     # the search uses a placeholder and the real header is embedded afterwards.

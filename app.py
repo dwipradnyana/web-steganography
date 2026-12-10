@@ -1,10 +1,11 @@
+import base64
 import io
 import os
 import sys
 from uuid import uuid4
 
 from flask import Flask, render_template, request, send_from_directory
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 app_directory = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +23,8 @@ MAX_UPLOAD_MB = 10
 MAX_MEGAPIXELS = 16
 QUALITIES = (50, 60, 70, 80, 90)
 QUALITY_DEFAULT = 50
+PREVIEW_SIZE = (1200, 1200)
+DIFFERENCE_GAIN = 64
 app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
 app.config['MAX_FORM_MEMORY_SIZE'] = app.config['MAX_CONTENT_LENGTH']
 app.config['DOWNLOAD_FOLDER'] = os.path.join(app_directory, 'download')
@@ -34,7 +37,7 @@ class InvalidInput(Exception):
 def get_upload(field, label, extensions):
     file = request.files.get(field)
     if file is None or file.filename == '':
-        raise InvalidInput(f'Please select a {label} file.')
+        raise InvalidInput(f'Please choose a {label}.')
     if file.filename.rpartition('.')[2].lower() not in extensions:
         allowed = ' or '.join(f'.{extension}' for extension in sorted(extensions, reverse=True))
         raise InvalidInput(f'The {label} must be a {allowed} file.')
@@ -46,10 +49,10 @@ def read_cover(file):
         image = Image.open(file.stream)
         width, height = image.size
         if width * height > MAX_MEGAPIXELS * 1_000_000:
-            raise InvalidInput(f'The image is larger than {MAX_MEGAPIXELS} megapixels.')
+            raise InvalidInput(f'This photo is larger than {MAX_MEGAPIXELS} megapixels.')
         image.load()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError):
-        raise InvalidInput('The cover image is not a valid image.')
+        raise InvalidInput('This file is not a valid image.')
     return image
 
 
@@ -60,10 +63,10 @@ def read_message():
     file = request.files.get('message')
     if file is None or file.filename == '':
         if not typed:
-            raise InvalidInput('Please type a message or select a message file.')
+            raise InvalidInput('Please type a message or choose a .txt file.')
         return typed.encode('utf-8')
     if typed:
-        raise InvalidInput('Please type a message or select a message file, not both.')
+        raise InvalidInput('Please type a message or choose a .txt file, not both.')
 
     file = get_upload('message', 'message', MESSAGE_EXTENSIONS)
     try:
@@ -78,7 +81,7 @@ def read_message():
 def get_quality():
     quality = request.form.get('quality', str(QUALITY_DEFAULT))
     if quality not in map(str, QUALITIES):
-        raise InvalidInput('Please select a quality from the list.')
+        raise InvalidInput('Please choose a quality from the list.')
     return int(quality)
 
 
@@ -87,26 +90,49 @@ def form_defaults():
     return {'qualities': QUALITIES, 'quality_default': QUALITY_DEFAULT}
 
 
+def preview_url(image):
+    """Return a small copy as a data URL, so it is never stored on the server."""
+    image = image.copy()
+    image.thumbnail(PREVIEW_SIZE)
+    buffer = io.BytesIO()
+    image.save(buffer, 'JPEG', quality=95, subsampling=0)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
+
+
+def difference(cover_image, stego_image):
+    """Return the changed pixels on black, amplified to make them visible."""
+    return ImageChops.difference(cover_image, stego_image).point(
+        lambda value: min(value * DIFFERENCE_GAIN, 255))
+
+
 def measure(encoder, stego, message, quality):
-    cover, plain_f3 = io.BytesIO(), io.BytesIO()
+    """Compare the result, and plain F3 with the same message, with two references."""
+    cover = io.BytesIO()
     encoder.write_cover(cover)
     cover_image, stego_image = Image.open(cover), Image.open(stego)
-    comparisons = [
-        ('Stego image vs original image', *compare(encoder.image, stego_image)),
-        ('Stego image vs JPEG without message', *compare(cover_image, stego_image)),
-    ]
+
+    def method(name, image):
+        return {
+            'name': name,
+            'message_only': compare(cover_image, image),
+            'original': compare(encoder.image, image),
+        }
+
+    methods = [method('Simulated Annealing', stego_image)]
     try:
-        encoder.out = plain_f3
+        encoder.out = io.BytesIO()
         encoder.write(message)
-        comparisons.append(
-            ('Plain F3 vs JPEG without message', *compare(cover_image, Image.open(plain_f3))))
+        methods.append(method('Plain F3', Image.open(encoder.out)))
     except MessageTooLong:
         pass
     return {
         'quality': quality,
         'message_bytes': len(message),
         'capacity_bytes': stego_sa.capacity(encoder),
-        'comparisons': comparisons,
+        'methods': methods,
+        'cover_url': preview_url(cover_image),
+        'difference_url': preview_url(difference(cover_image, stego_image)),
+        'gain': DIFFERENCE_GAIN,
     }
 
 
@@ -119,9 +145,11 @@ def get_password():
 
 @app.errorhandler(413)
 def upload_too_large(error):
+    message = f'The upload is larger than {MAX_UPLOAD_MB} MB.'
+    if request.path == '/capacity':
+        return {'error': message}, 413
     template = 'extract.html' if request.path == '/extract' else 'embed.html'
-    return render_template(
-        template, error=f'The upload is larger than {MAX_UPLOAD_MB} MB.'), 413
+    return render_template(template, error=message), 413
 
 
 @app.route("/")
@@ -135,7 +163,7 @@ def encode():
         return render_template('embed.html')
 
     try:
-        file = get_upload('file', 'cover image', IMAGE_EXTENSIONS)
+        file = get_upload('file', 'photo', IMAGE_EXTENSIONS)
         data = read_message()
         quality = get_quality()
         password = get_password()
@@ -153,12 +181,12 @@ def encode():
     except MessageTooLong as error:
         return render_template('embed.html', form=request.form, error=(
             f'The message is too long: it is {len(data)} bytes, but only about '
-            f'{error.capacity} bytes fit in this image.'))
+            f'{error.capacity} bytes fit in this photo.'))
     except Exception:
         app.logger.exception('Embedding failed')
         return render_template(
             'embed.html', form=request.form,
-            error='The message could not be embedded in this image.')
+            error='The message could not be hidden in this photo.')
 
     stem = os.path.splitext(secure_filename(file.filename))[0] or 'image'
     filename = f'stego_{stem}_{uuid4().hex}.jpg'
@@ -167,6 +195,17 @@ def encode():
         output.write(stego.getvalue())
 
     return render_template('embed.html', stego_filename=filename, metrics=metrics)
+
+
+@app.route('/capacity', methods=['POST'])
+def capacity():
+    """Tell the form how long a message may be, before it is sent."""
+    try:
+        image = read_cover(get_upload('file', 'photo', IMAGE_EXTENSIONS))
+        encoder = Encoder(image, get_quality(), io.BytesIO())
+    except InvalidInput as error:
+        return {'error': str(error)}, 400
+    return {'capacity': stego_sa.capacity(encoder)}
 
 
 @app.route('/download/<filename>')
@@ -180,7 +219,7 @@ def decode():
         return render_template('extract.html')
 
     try:
-        file = get_upload('file', 'stego image', IMAGE_EXTENSIONS)
+        file = get_upload('file', 'photo', IMAGE_EXTENSIONS)
         password = get_password()
     except InvalidInput as error:
         return render_template('extract.html', error=error)
@@ -190,8 +229,8 @@ def decode():
     except (stego_sa.MessageNotFound, UnicodeDecodeError) as error:
         app.logger.info('Extraction failed: %r', error)
         return render_template('extract.html', error=(
-            'No readable message was found. The password is wrong, or the image '
-            'has no message or was changed after embedding.'))
+            'No message found. Check the password, and make sure this is the '
+            'downloaded file itself, not a copy that was resized or sent as a photo.'))
 
     return render_template('extract.html', decoded_message=message)
 

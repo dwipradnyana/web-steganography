@@ -1,3 +1,342 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/static/fonts/schibsted-grotesk.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --ink: #17181a;
+  --muted: #5a5e64;
+  --line: #c9ccd0;
+  --panel: #f1f2f3;
+  --film: #ffc400;
+  --film-deep: #f0b400;
+  --error: #b3261e;
+}
+
+@layer base {
+  body {
+    color: var(--ink);
+    background: #fff;
+    font-family: "Schibsted Grotesk", system-ui, sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  main {
+    flex: 1;
+  }
+  h1 {
+    font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: 70rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .small {
+    font-size: 0.875rem;
+  }
+  .link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Header */
+  .site-header {
+    background: var(--film);
+  }
+  .site-header .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1.5rem;
+  }
+  .site-name {
+    font-weight: 800;
+    padding-block: 0.75rem;
+  }
+  .site-nav {
+    display: flex;
+    gap: 1.25rem;
+  }
+  .site-nav a {
+    padding-block: 0.75rem;
+    border-block: 3px solid transparent;
+  }
+  .site-nav a:hover,
+  .site-nav a[aria-current] {
+    border-bottom-color: var(--ink);
+  }
+  .site-nav a[aria-current] {
+    font-weight: 600;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    padding: 0.5rem 1.375rem;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+  }
+  .btn:hover {
+    background: var(--panel);
+  }
+  .btn-main {
+    background: var(--film);
+  }
+  .btn-main:hover {
+    background: var(--film-deep);
+  }
+  .btn:disabled {
+    background: var(--panel);
+    border-color: var(--line);
+    color: var(--muted);
+    cursor: progress;
+  }
+
+  /* Two columns: the photo, and what to do with it */
+  .split {
+    display: grid;
+    gap: 2rem;
+    align-items: start;
+  }
+  @media (min-width: 56rem) {
+    .split {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 3rem;
+    }
+  }
+
+  /* Photo picker */
+  .photo {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 15rem;
+    background: var(--panel);
+    border: 2px dashed #8b9097;
+    border-radius: 4px;
+    text-align: center;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  @media (min-width: 56rem) {
+    .photo {
+      min-height: 26rem;
+    }
+  }
+  .photo:hover,
+  .photo.is-over {
+    border-color: var(--ink);
+    background: #fff6d6;
+  }
+  .photo:focus-within {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .photo input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .photo img {
+    display: block;
+    width: 100%;
+    max-height: 34rem;
+    object-fit: contain;
+  }
+  .photo.has-photo {
+    border-style: solid;
+    border-color: var(--panel);
+    background: var(--panel);
+  }
+  .photo.has-photo .photo-empty {
+    display: none;
+  }
+
+  /* Fields */
+  .fields {
+    display: grid;
+    gap: 1.5rem;
+  }
+  .label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.375rem;
+  }
+  .input {
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.625rem 0.75rem;
+    background: #fff;
+    border: 1px solid #8b9097;
+    border-radius: 4px;
+  }
+  .hint {
+    margin-top: 0.375rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .text-button {
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  /* Edge has its own button for this */
+  input::-ms-reveal {
+    display: none;
+  }
+  .text-file {
+    margin-top: 0.5rem;
+  }
+  /* With the script, the file only fills the message box */
+  .js .text-file input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .text-file:has(:focus-visible) label {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  [data-error-slot]:not(:has(*)) {
+    display: none;
+  }
+  .error {
+    padding: 0.75rem 1rem;
+    border-left: 4px solid var(--error);
+    background: #fdeceb;
+  }
+  .is-over-limit {
+    color: var(--error);
+    font-weight: 600;
+  }
+
+  /* Switch between versions of the same photo */
+  .compare {
+    border: 0;
+  }
+  .compare-tabs {
+    display: flex;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .compare-tabs label {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+  }
+  .compare-tabs label + label {
+    border-left: 2px solid var(--ink);
+  }
+  .compare-tabs label:hover {
+    background: var(--panel);
+  }
+  .compare-tabs label:has(:checked) {
+    background: var(--ink);
+    color: #fff;
+  }
+  .compare-tabs label:has(:focus-visible) {
+    outline: 3px solid var(--film-deep);
+    outline-offset: -5px;
+  }
+  .compare-views {
+    margin-top: 0.75rem;
+    background: var(--panel);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .compare-views figure {
+    display: none;
+  }
+  .compare-views img {
+    display: block;
+    margin-inline: auto;
+    width: 100%;
+    max-height: 38rem;
+    object-fit: contain;
+  }
+  .compare-views figcaption {
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+  }
+  .compare:has([value="before"]:checked) .view-before,
+  .compare:has([value="after"]:checked) .view-after,
+  .compare:has([value="changes"]:checked) .view-changes {
+    display: block;
+  }
+
+  /* Measurements */
+  .table-scroll {
+    overflow-x: auto;
+  }
+  .measurements {
+    width: 100%;
+    min-width: 36rem;
+    white-space: nowrap;
+  }
+  .measurements th,
+  .measurements td {
+    padding: 0.625rem 1rem 0.625rem 0;
+    text-align: right;
+    border-bottom: 1px solid var(--line);
+  }
+  .measurements th:first-child {
+    text-align: left;
+  }
+  .measurements thead th {
+    font-weight: 600;
+    vertical-align: bottom;
+  }
+}

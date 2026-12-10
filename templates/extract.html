@@ -1,102 +1,35 @@
-{% extends 'index.html' %} {% block title %}Extract Message{% endblock %}
-{%block content %}
-<div class="center-container mt-32">
-  <div
-    class="container mx-auto p-9 bg-white rounded-md shadow-md border border-slate-200"
-  >
-    <div class="flex justify-center items-center mx-auto mb-4">
-      <a
-        href="./embed"
-        class="rounded-l-md bg-blue-900 w-48 h-12 px-3.5 py-2.5 text-md font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 text-center"
-      >
-        Embed
-      </a>
-      <a
-        href="./extract"
-        class="rounded-r-md bg-blue-800 w-48 h-12 px-3.5 py-2.5 text-md font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 text-center"
-      >
-        Extract
-      </a>
+{% extends 'index.html' %} {% import '_macros.html' as ui %}
+{% block title %}Read a message{% endblock %}
+{% block content %}
+<div class="wrap py-8 lg:py-12">
+  {% if decoded_message %}
+  <h1 tabindex="-1">The hidden message</h1>
+  <div class="mt-8 max-w-3xl">
+    <label for="message-output" class="sr-only">Message</label>
+    <textarea id="message-output" rows="12" readonly class="input">
+{{ decoded_message }}</textarea>
+    <div class="mt-4 flex flex-wrap items-center gap-5">
+      <button type="button" class="btn btn-main" data-copy="message-output" hidden>Copy message</button>
+      <a href="/extract" class="link">Read another photo</a>
     </div>
-    <h1 class="text-2xl font-bold mb-4 text-center">Extract Message</h1>
-    <div class="flex items-center justify-center h-auto w-auto">
-      <img
-        id="image-preview"
-        alt="Preview"
-        class="hidden"
-        style="max-width: 30%; max-height: 30%; margin-top: 10px"
-      />
-      <div
-        id="placeholder"
-        class="flex items-center justify-center h-64 w-64 rounded-lg border border-gray-300 bg-gray-50 placeholder-gray-400"
-      >
-        <h3 class="text-gray-500 text-center">Insert Image</h3>
-      </div>
-    </div>
-    <form
-      id="extract-form"
-      action="/extract"
-      method="POST"
-      enctype="multipart/form-data"
-    >
-      <label for="file" class="block text-gray-700 font-bold mb-2">
-        Stego Image:
-      </label>
-      <input
-        type="file"
-        id="file"
-        name="file"
-        class="w-full p-1 border border-gray-200 rounded-md"
-        accept=".jpg,.jpeg"
-        required
-        onchange="previewImage(this)"
-      />
-      <div class="flex flex-col mb-4">
-        <label for="password" class="block text-gray-700 font-bold mb-2">
-          Password:
-        </label>
-        <input
-          type="password"
-          id="password"
-          name="password"
-          required
-          autocomplete="off"
-          class="w-full p-1 border border-gray-200 rounded-md"
-        />
-      </div>
-
-      <button
-        data-busy="Extracting..."
-        class="justify-center rounded-md bg-blue-900 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-      >
-        Extract Message
-      </button>
-
-      {% if decoded_message %}
-      <div class="flex flex-col mt-4">
-        <label for="message-output" class="block text-gray-700 font-bold mb-2">
-          Secret Message:
-        </label>
-        <textarea
-          id="message-output"
-          class="w-full p-2 border border-gray-200 rounded-md text-gray-700"
-          rows="10"
-          readonly
-        >
-{{ decoded_message }}</textarea
-        >
-      </div>
-      {% endif %}
-      {% if error %}
-      <div
-        class="bg-yellow-100 border-m-4 border-yellow-500 text-yellow-700 p-3 mt-4"
-        role="alert"
-      >
-        <p class="font-bold">Error</p>
-        <p>{{ error }}</p>
-      </div>
-      {% endif %}
-    </form>
   </div>
+  {% else %}
+  <h1>Read a message</h1>
+  <form action="/extract" method="POST" enctype="multipart/form-data" class="split mt-8">
+    <div>{{ ui.photo_picker("Choose the photo you received") }}</div>
+    <div class="fields">
+      <div>
+        <label for="password" class="label">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="off" class="input" aria-describedby="password-hint" />
+        <p class="hint" id="password-hint">
+          The one used to hide the message.
+          <button type="button" class="text-button" data-show-password hidden>Show password</button>
+        </p>
+      </div>
+      {{ ui.error_box(error) }}
+      <button class="btn btn-main w-full" data-busy="Reading the photo...">Read message</button>
+    </div>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}

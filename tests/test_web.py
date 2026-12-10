@@ -5,6 +5,8 @@ import re
 import pytest
 from PIL import Image
 
+from conftest import web
+
 MESSAGE = "Halo, ini pesan rahasia!"
 
 
@@ -71,7 +73,7 @@ def test_embed_errors_are_shown(client, cover_jpg):
         embed(client, b"bukan gambar"),
     ):
         assert 'role="alert"' in response.text
-        assert "Embed Message</h1>" in response.text
+        assert "Hide a message</h1>" in response.text
         assert 'id="stego-image"' not in response.text
 
 
@@ -82,7 +84,7 @@ def test_extract_errors_stay_on_extract_page(client):
         extract(client, b"bukan gambar"),
     ):
         assert 'role="alert"' in response.text
-        assert "Extract Message</h1>" in response.text
+        assert "Read a message</h1>" in response.text
 
 
 def error_text(response):
@@ -147,36 +149,35 @@ def test_image_with_too_many_pixels(client):
     assert "megapixels" in error_text(embed(client, huge))
 
 
-@pytest.mark.parametrize("path, title", [("/embed", "Embed"), ("/extract", "Extract")])
+@pytest.mark.parametrize("path, title", [("/embed", "Hide a message"), ("/extract", "Read a message")])
 def test_upload_size_limit(client, path, title):
     response = client.post(path, data={"file": (io.BytesIO(b"x" * 11_000_000), "a.jpg")})
     assert response.status_code == 413
     assert "10 MB" in error_text(response)
-    assert f"{title} Message</h1>" in response.text
+    assert f"{title}</h1>" in response.text
 
 
 def test_extract_from_ordinary_image(client, cover_jpg):
-    assert "No readable message" in error_text(extract(client, cover_jpg))
+    assert "No message found" in error_text(extract(client, cover_jpg))
 
 
 def test_extract_from_flat_image(client):
     flat = jpeg(Image.new("RGB", (64, 64), "white"))
-    assert "No readable message" in error_text(extract(client, flat))
+    assert "No message found" in error_text(extract(client, flat))
 
 
 def test_metrics_are_shown(client, cover_jpg):
     text = re.sub(r"<[^>]+>|\s+", " ", embed(client, cover_jpg).text)
     text = re.sub(r"\s+", " ", text)
-    for name in ("Stego image vs original image", "Stego image vs JPEG without message",
-                 "Plain F3 vs JPEG without message"):
-        assert re.search(name + r" [\d.]+ [\d.]+ dB", text)
+    for name in ("Simulated Annealing", "Plain F3"):
+        assert re.search(name + r" [\d.]+ [\d.]+ dB [\d.]+ [\d.]+ dB", text)
     assert re.search(rf"{len(MESSAGE)} of about \d+ bytes", text)
 
 
 def test_wrong_password(client, cover_jpg):
     image = client.get(stego_url(embed(client, cover_jpg))).data
     response = extract(client, image, password="salah")
-    assert "password is wrong" in error_text(response)
+    assert "Check the password" in error_text(response)
     assert MESSAGE not in response.text
 
 
@@ -237,3 +238,38 @@ def test_no_template_leftovers(client, path):
     text = client.get(path).text
     for leftover in ("Your Company", "tailwindui", "tw-elements", "#!", "device-width>", "Simlated"):
         assert leftover not in text
+
+
+def check_capacity(client, image, **fields):
+    return client.post("/capacity", data={"file": (io.BytesIO(image), "foto.jpg"), **fields})
+
+
+def test_capacity_check(client, cover_jpg):
+    low = check_capacity(client, cover_jpg, quality="50").json["capacity"]
+    high = check_capacity(client, cover_jpg, quality="90").json["capacity"]
+    assert 0 < low < high
+    assert "stego-image" in post_embed(client, cover_jpg, message_text="x" * int(low * 0.9)).text
+
+
+def test_capacity_check_errors(client):
+    for response, status in (
+        (client.post("/capacity"), 400),
+        (check_capacity(client, b"bukan gambar"), 400),
+        (check_capacity(client, b"x" * 11_000_000), 413),
+    ):
+        assert response.status_code == status
+        assert response.json["error"]
+
+
+def test_difference_map_shows_only_changed_pixels():
+    before = Image.new("RGB", (2, 1), (100, 100, 100))
+    after = before.copy()
+    after.putpixel((1, 0), (98, 100, 200))
+    changes = web.difference(before, after)
+    assert changes.getpixel((0, 0)) == (0, 0, 0)
+    assert changes.getpixel((1, 0)) == (128, 0, 255)
+
+
+def test_photos_without_the_message_are_not_stored(client, cover_jpg, tmp_path):
+    embed(client, cover_jpg)
+    assert len([path for path in tmp_path.rglob("*") if path.is_file()]) == 1
