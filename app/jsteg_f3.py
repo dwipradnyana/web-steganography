@@ -1,38 +1,73 @@
-import sys
-import os
 import argparse
-from PIL import Image
 import io
-
-from jpeg_encoder import *
-from jpeg_decoder import *
-
-import math
+import os
 import random
-from B import *
+import sys
 
-from tqdm import tqdm
+from PIL import Image, ImageOps
 
-def create(value=None, *args):
-    if len(args) and args[0]:
-        return [create(value,*args[1:]) for i in range(round(args[0]))]
-    else: return value
+from B import ZAGZIG
+from jpeg_decoder import jpegDecoder
+from jpeg_encoder import jpegEncoder
+
+
+class MessageTooLong(ValueError):
+    """The image has too few usable coefficients; `capacity` is how many bytes fit."""
+
+    def __init__(self, capacity):
+        super().__init__(f'Message too long: only about {capacity} bytes fit in this image')
+        self.capacity = capacity
+
 
 class Encoder:
+    """Writes a JPEG of `image` to `out` with a message (bytes) embedded in it."""
+
     def __init__(self, image, quality, out):
         self.out = out
-        self.jpeg_encoder = jpegEncoder(image, quality, out, 'by: Jatin Mandav')
+        # The output has no EXIF data, so the rotation must be applied to the pixels.
+        image = ImageOps.exif_transpose(image)
+        if image.has_transparency_data:
+            image = image.convert('RGBA')
+            image = Image.alpha_composite(Image.new('RGBA', image.size, 'white'), image)
+        self.image = image.convert('RGB')
+        self.jpeg_encoder = jpegEncoder(self.image, quality, out, None)
+        self.cover_coeff = self.jpeg_encoder.coeff
 
     def write(self, data):
         self.data = data
-        # self.password = password
-        self.jpeg_encoder.writeHeads()
-
+        self.stego_coeff = self.cover_coeff.tolist()
         self.embedData_f3()
+        self.write_coeff(self.stego_coeff, self.out)
+
+    def write_cover(self, out):
+        """Write the same JPEG without a message, to measure the embedding alone."""
+        self.write_coeff(self.cover_coeff, out)
+
+    def write_coeff(self, coeff, out):
+        self.jpeg_encoder.coeff = coeff
+        self.jpeg_encoder.out = out
+        self.jpeg_encoder.writeHeads()
         self.jpeg_encoder.writeImage()
 
+    def capacity(self):
+        """Estimate how many message bytes fit, after `write`.
+
+        A +-1 coefficient becomes 0 when it has to carry a 0 bit, and then carries
+        nothing, so the capacity depends on the message. The unused coefficients
+        are therefore filled with random bits.
+        """
+        rng = random.Random(0)
+        bits, bit = 0, rng.getrandbits(1)
+        cover = self.cover_coeff.tolist()
+        for i in range(self.last_index+1, len(cover)):
+            value = abs(cover[i])
+            if i%64==0 or value==0 or (value==1 and bit==0): continue
+            bits += 1
+            bit = rng.getrandbits(1)
+        return len(self.data) + bits//8
+
     def embedData_f3(self):
-        coeff=self.jpeg_encoder.coeff
+        coeff=self.stego_coeff
         byte_embed=len(self.data)
         if byte_embed>0x7fffffff: byte_embed=0x7fffffff
         bit_embed=byte_embed&1
@@ -46,20 +81,27 @@ class Encoder:
             if coeff[i]!=0:
                 if need_embed==0:
                     if data_index>=len(self.data): break
-                    byte_embed=ord(self.data[data_index])
+                    byte_embed=self.data[data_index]
                     data_index+=1
                     need_embed=8
                 bit_embed=byte_embed&1
                 byte_embed>>=1
                 need_embed-=1
+        else:
+            # The loop only breaks once every bit is embedded.
+            raise MessageTooLong(max(data_index-1,0))
+        self.last_index=i
+
+
 class Decoder:
+    """Writes the message (bytes) found in the JPEG `data` to `out`."""
+
     def __init__(self, data, out):
         self.out = out
         self.data = data
         self.jpeg_decoder = jpegDecoder(data)
 
     def read(self):
-        # self.password = password
         self.jpeg_decoder.readHeads()
         self.jpeg_decoder.readImage()
 
@@ -85,82 +127,52 @@ class Decoder:
             if coeff[j]&1: byte_extract|=1<<need_extract
             need_extract+=1
             if need_extract==8:
-                self.out.write(chr(byte_extract&0xff))
+                self.out.write(bytes([byte_extract]))
                 need_extract=0
                 byte_extract=0
                 finish+=1
 
-'''
-cover_dir = 'covers_jpeg/'
-stego_dir = 'stegos_jpeg/'
-message_file = 'message.txt'
-empty_file = 'empty_file.txt'
-quality = 90
-password = '1111111111'
 
-for img in tqdm(os.listdir(cover_dir)):
-    path = os.path.join(cover_dir, img)
-    stego_path = os.path.join(stego_dir, 'stego_' + img)
-    image = Image.open(path)
-    file_ = open(message_file, 'r')
-    data = ''.join(file_)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('METHOD', help='"ENCODE" or "DECODE"')
+    parser.add_argument('-i', '--image', required=True, help='Input Image')
+    parser.add_argument('-f', '--datafile', help='Input Data File to Encode')
+    parser.add_argument('-o', '--output', help='Path to Output File')
+    parser.add_argument('-q', '--quality', type=int, default=80, help='Quality of JPG image')
+    args = parser.parse_args()
 
-    output = open(stego_path, 'wb')
-    encoder = Encoder(image, quality, output)
-    encoder.write(data, password)
-    output.close()
-
-'''
-parser = argparse.ArgumentParser()
-parser.add_argument('METHOD', help='"ENCODE" or "DECODE"')
-parser.add_argument('-i', '--image', help='Input Image')
-parser.add_argument('-f', '--datafile', help='Input Data File to Encode')
-parser.add_argument('-o', '--output', help='Path to Output File')
-parser.add_argument('-p', '--password', help='Input Password', default='123456')
-parser.add_argument('-q', '--quality', default=80, help='Quality of JPG image')
-
-args = parser.parse_args()
-
-if args.METHOD.lower() == 'encode' or args.METHOD.lower() == 'e':
     if not os.path.exists(args.image):
-        print('Image not Found!')
-        sys.exit(1)
-    else:
-        image = Image.open(args.image)
+        sys.exit('Image not Found!')
 
-    if not os.path.exists(args.datafile):
-        print('Data File not Found!')
-        sys.exit(1)
-    else:
-        file_ = open(args.datafile, 'r')
-        data = ''.join(file_)
-
-    if not args.output:
-        args.output = 'stego.jpg'
-
-    output = open(args.output, 'wb')
-    encoder = Encoder(image, args.quality, output)
-    encoder.write(data)
-    output.close()
-elif args.METHOD.lower() == 'decode' or args.METHOD.lower() == 'd':
-    if args.output:
-        output = open(args.output, 'w')
-    else:
-        output = io.StringIO()
-
-        if not os.path.exists(args.image):
-            print('Image not Found!')
-            sys.exit(1)
+    method = args.METHOD.lower()
+    if method in ('encode', 'e'):
+        if not args.datafile or not os.path.exists(args.datafile):
+            sys.exit('Data File not Found!')
+        with open(args.datafile, 'rb') as file_:
+            data = file_.read()
+        output = io.BytesIO()
+        try:
+            Encoder(Image.open(args.image), args.quality, output).write(data)
+        except MessageTooLong as error:
+            sys.exit(str(error))
+        with open(args.output or 'stego.jpg', 'wb') as file_:
+            file_.write(output.getvalue())
+    elif method in ('decode', 'd'):
+        with open(args.image, 'rb') as image:
+            output = io.BytesIO()
+            Decoder(image.read(), output).read()
+        if args.output:
+            with open(args.output, 'wb') as file_:
+                file_.write(output.getvalue())
         else:
-            image = open(args.image, 'rb')
-            decoder = Decoder(image.read(), output)
-            decoder.read()
+            sys.stdout.buffer.write(output.getvalue() + b'\n')
+    else:
+        parser.error('METHOD must be "ENCODE" or "DECODE"')
 
-            if not args.output:
-                print(output.getvalue())
 
-            image.close()
-            output.close()
+if __name__ == '__main__':
+    main()
 
 # python jsteg_f3.py encode -i image.jpeg -f abc.txt -o output.jpeg
 # python jsteg_f3.py decode -i output.jpeg
