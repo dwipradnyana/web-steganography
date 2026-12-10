@@ -1,0 +1,22 @@
+{
+  "name": "web-steganography-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "@fontsource/patrick-hand": "^5.3.1",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vue-tsc": "^3.4.1"
+  }
+}

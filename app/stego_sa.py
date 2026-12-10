@@ -155,7 +155,7 @@ def make_objective(coeff, groups, costs, bits):
     return objective
 
 
-def anneal(objective, rng):
+def anneal(objective, rng, on_step=lambda: None):
     current = rng.sample(range(GROUPS), GROUPS)
     current_mse = start_mse = objective(current)
     best, best_mse = current, current_mse
@@ -171,6 +171,7 @@ def anneal(objective, rng):
             if mse < best_mse:
                 best, best_mse = candidate, mse
         temperature *= COOLING
+        on_step()
     return Annealing(best, start_mse, best_mse)
 
 
@@ -191,8 +192,10 @@ def build_header(order, payload_length):
     return to_bits(packed + payload_length.to_bytes(4, 'big'))
 
 
-def embed(encoder, message, password, out, rng=None):
+def embed(encoder, message, password, out, rng=None, on_progress=lambda done: None):
     """Write the stego JPEG to `out` and return the Annealing result.
+
+    `on_progress` gets the finished share, from 0 to 1, of the search for an order.
 
     Pass a seeded `random.Random` as `rng` to repeat an experiment. The nonce
     stays random, so the results still differ slightly.
@@ -221,7 +224,17 @@ def embed(encoder, message, password, out, rng=None):
     coeff = cover.copy()
     payload_groups = embed_header(coeff, range(GROUPS))
     objective = make_objective(coeff, payload_groups, costs, bits)
-    result = min((anneal(objective, rng) for _ in range(RESTARTS)), key=lambda run: run.mse)
+    steps = 0
+
+    def on_step():
+        nonlocal steps
+        steps += 1
+        if steps % 50 == 0:
+            on_progress(steps / (RESTARTS * ITERATIONS))
+
+    on_progress(0)
+    runs = [anneal(objective, rng, on_step) for _ in range(RESTARTS)]
+    result = min(runs, key=lambda run: run.mse)
 
     coeff = cover.copy()
     payload_groups = embed_header(coeff, result.order)

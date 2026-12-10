@@ -1,6 +1,6 @@
 # Web Steganography
 
-Aplikasi web Flask untuk menyembunyikan pesan teks di gambar JPEG memakai
+Aplikasi web (Vue + Flask) untuk menyembunyikan pesan teks di gambar JPEG memakai
 algoritma F3 pada koefisien DCT, lalu mengekstraknya kembali dengan password.
 
 ## Cara kerja
@@ -17,42 +17,61 @@ Header dan enkripsi menambah 40 byte ke setiap pesan. Kodenya ada di
 
 ## Menjalankan (Windows PowerShell)
 
+Butuh Python 3.12 dan Node.js 22. Persiapan, cukup sekali:
+
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python app.py
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd frontend
+npm install
+npm run build
+cd ..
 ```
 
-Buka http://127.0.0.1:5000. Gambar hasil disimpan di folder `download/`.
+Menjalankan aplikasi:
+
+```powershell
+.venv\Scripts\python.exe app.py
+```
+
+Buka http://127.0.0.1:5000. Foto dan pesan tidak disimpan di server.
 
 Jangan edit atau kompres ulang gambar hasil (misalnya dikirim sebagai foto lewat
 aplikasi chat), karena pesan di dalamnya akan rusak.
 
-Pesan bisa diketik langsung atau diunggah sebagai file. Quality JPEG bisa dipilih dari
-50 sampai 90.
+Batasan: foto JPG atau PNG maksimal 16 megapiksel dan 10 MB. Panjang pesan yang muat
+tergantung detail dan quality fotonya. Batasnya dihitung dalam byte UTF-8, jadi huruf
+beraksen dan emoji memakan 2 sampai 4.
 
-Batasan: gambar `.jpg`/`.jpeg` maksimal 16 megapiksel, pesan `.txt` UTF-8, dan
-total upload maksimal 10 MB. Panjang pesan yang muat tergantung detail gambarnya.
+## Mengubah tampilan
+
+Kode tampilan ada di `frontend/src`. Jalankan `app.py` seperti di atas, lalu di terminal
+lain:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Buka alamat yang ditampilkan Vite. Perubahan langsung terlihat. Setelah selesai, jalankan
+`npm run build` supaya Flask memakai versi terbaru.
+
+## API
+
+| Alamat | Isian | Jawaban |
+|---|---|---|
+| `POST /api/capacity` | `photo`, `quality` | Jumlah byte yang muat |
+| `POST /api/hide` | `photo`, `message`, `password`, `quality` (50 atau 80) | Satu JSON per baris: progres, lalu hasil beserta MSE dan PSNR |
+| `POST /api/read` | `photo`, `password` | Pesan, atau 404 |
 
 Untuk mode debug saat development, jalankan `$env:FLASK_DEBUG = "1"` dulu. Jangan
 dipakai di server publik.
 
-## Mengubah tampilan
-
-`static/css/main.css` adalah hasil build Tailwind. Kalau memakai class baru di
-`templates/` atau mengubah `static/src/input.css`, build ulang:
-
-```powershell
-npm install
-npx tailwindcss -i ./static/src/input.css -o ./static/css/main.css
-```
-
 ## Test
 
 ```powershell
-pip install -r requirements-dev.txt
-python -m pytest
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
 ```
 
 ## CLI (F3 biasa)
@@ -71,5 +90,4 @@ python app/psnr.py foto.jpg stego.jpg
 Encoder dan decoder JPEG serta implementasi awal F3 berasal dari kode Jatin Mandav dan
 Yogy Kwan (`app/jsteg_f3.py`, `app/B.py`), lalu dimodifikasi.
 
-Foto contoh di halaman depan berasal dari dataset scikit-image (`data.coffee`, Rachel
-Michetti, CC0). Font Schibsted Grotesk memakai lisensi OFL (`static/fonts/OFL.txt`).
+Font Gabarito dan Patrick Hand memakai lisensi OFL.

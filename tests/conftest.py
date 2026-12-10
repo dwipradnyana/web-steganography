@@ -23,7 +23,6 @@ web = load_web()
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setitem(web.app.config, "DOWNLOAD_FOLDER", str(tmp_path / "download"))
     return web.app.test_client()
 
 

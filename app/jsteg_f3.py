@@ -25,7 +25,11 @@ class Encoder:
     def __init__(self, image, quality, out):
         self.out = out
         # The output has no EXIF data, so the rotation must be applied to the pixels.
-        self.image = ImageOps.exif_transpose(image).convert('RGB')
+        image = ImageOps.exif_transpose(image)
+        if image.has_transparency_data:
+            image = image.convert('RGBA')
+            image = Image.alpha_composite(Image.new('RGBA', image.size, 'white'), image)
+        self.image = image.convert('RGB')
         self.jpeg_encoder = jpegEncoder(self.image, quality, out, None)
         self.cover_coeff = self.jpeg_encoder.coeff
 

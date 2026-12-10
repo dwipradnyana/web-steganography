@@ -1,0 +1,245 @@
+:root {
+  color-scheme: light;
+  --ink: #14213d;
+  --ink-soft: #3d4a6b;
+  --paper: #f4ead5;
+  --writing: #fbf4e1;
+  --rule: #b4bfd6;
+  --coral: #ff9d7a;
+  --error: #b3261e;
+  --hand: "Patrick Hand", cursive;
+  --airmail: repeating-linear-gradient(
+    135deg,
+    #d6362b 0 18px,
+    #ffffff 18px 32px,
+    #1f3f99 32px 50px,
+    #ffffff 50px 64px
+  );
+  --ease: cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Gabarito Variable", sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p,
+ol,
+ul,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+img {
+  display: block;
+}
+
+strong {
+  font-weight: 600;
+}
+
+a {
+  color: var(--ink);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid #1f3f99;
+  outline-offset: 3px;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.lead {
+  max-width: 580px;
+  margin: 16px 0 44px;
+  font-size: 19px;
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 48px;
+}
+
+.aside {
+  max-width: 640px;
+  margin-top: 40px;
+}
+
+.hint {
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.input[aria-invalid="true"] {
+  border: 3px solid var(--error);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 24px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    transform 0.15s var(--ease),
+    box-shadow 0.15s;
+}
+
+.button:hover {
+  background: #22345e;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 12px -6px rgba(20, 33, 61, 0.6);
+}
+
+.button:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.button.plain {
+  background: #fff;
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.button.plain:hover {
+  background: var(--writing);
+}
+
+.button.small {
+  min-height: 46px;
+  padding: 0 18px;
+}
+
+.button[aria-disabled="true"] {
+  border-color: #5f6b87;
+  background: #5f6b87;
+  transform: none;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Moving between screens */
+.screen-enter-active {
+  transition:
+    opacity 0.28s ease-out,
+    transform 0.28s var(--ease);
+}
+
+.screen-leave-active {
+  transition: opacity 0.12s ease-in;
+}
+
+.screen-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.screen-leave-to {
+  opacity: 0;
+}
+
+/* A rubber stamp hitting the photo */
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.95;
+  }
+}
+
+.stamped {
+  animation: stamp 0.32s 0.45s ease-in both;
+}
+
+@media (max-width: 640px) {
+  .columns {
+    gap: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
