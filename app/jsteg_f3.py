@@ -31,7 +31,7 @@ class Encoder:
 
     def write(self, data):
         self.data = data
-        self.stego_coeff = list(self.cover_coeff)
+        self.stego_coeff = self.cover_coeff.tolist()
         self.embedData_f3()
         self.write_coeff(self.stego_coeff, self.out)
 
@@ -54,8 +54,9 @@ class Encoder:
         """
         rng = random.Random(0)
         bits, bit = 0, rng.getrandbits(1)
-        for i in range(self.last_index+1, len(self.cover_coeff)):
-            value = abs(self.cover_coeff[i])
+        cover = self.cover_coeff.tolist()
+        for i in range(self.last_index+1, len(cover)):
+            value = abs(cover[i])
             if i%64==0 or value==0 or (value==1 and bit==0): continue
             bits += 1
             bit = rng.getrandbits(1)

@@ -187,7 +187,7 @@ def estimate_capacity(coeff, groups):
 
 
 def capacity(encoder):
-    coeff = np.array(encoder.cover_coeff)
+    coeff = encoder.cover_coeff
     return estimate_capacity(coeff, group_positions(len(coeff), b''))
 
 
@@ -204,7 +204,7 @@ def embed(encoder, message, password, out, rng=None):
     """
     rng = rng or random.Random()
     order_key, cipher_key = derive_keys(password)
-    cover = np.array(encoder.cover_coeff)
+    cover = encoder.cover_coeff
     groups = group_positions(len(cover), order_key)
     costs = change_costs(encoder)
 
@@ -235,7 +235,7 @@ def embed(encoder, message, password, out, rng=None):
     if f3_embed(coeff, positions, bits) is None:
         raise too_long()
 
-    encoder.write_coeff(coeff.tolist(), out)
+    encoder.write_coeff(coeff, out)
     return result
 
 
