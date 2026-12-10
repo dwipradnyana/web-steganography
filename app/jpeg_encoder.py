@@ -65,7 +65,7 @@ class jpegEncoder(object):
         for i in range(2):
             self.quantum[i]=[]
             for q in QUANTUM[i]:
-                p=(q*quality+50)/100
+                p=int((q*quality+50)/100)
                 if p<=0: self.quantum[i].append(1)
                 elif p>255: self.quantum[i].append(255)
                 else: self.quantum[i].append(p)
@@ -200,7 +200,7 @@ class jpegEncoder(object):
         DQT=[0xff,0xdb,0x00,0x84]
         for k in range(2):
             DQT.append(k)
-            DQT.extend([int(self.quantum[k][ZIGZAG[i]]) for i in range(64)])
+            DQT.extend([self.quantum[k][ZIGZAG[i]] for i in range(64)])
         self.write_array(DQT)
 
         SOF=[0xff,0xc0,0x00,0x11,0x08,
