@@ -66,3 +66,23 @@ def test_flat_image_has_no_capacity():
     with pytest.raises(MessageTooLong) as error:
         embed(Image.new("RGB", (64, 64), "white"), b"x")
     assert error.value.capacity == 0
+
+
+def test_cover_is_the_same_jpeg_without_message(cover):
+    """Pembanding tanpa pesan tidak boleh tergantung urutan pemanggilan."""
+    before, after, stego = io.BytesIO(), io.BytesIO(), io.BytesIO()
+    encoder = Encoder(cover, 50, stego)
+    encoder.write_cover(before)
+    encoder.write(b"pesan")
+    encoder.write_cover(after)
+    assert before.getvalue() == after.getvalue() != stego.getvalue()
+    assert extract(stego.getvalue()) == b"pesan"
+
+
+def test_capacity_estimate(cover):
+    encoder = Encoder(cover, 50, io.BytesIO())
+    encoder.write(b"x")
+    capacity = encoder.capacity()
+    embed(cover, (b"pesan rahasia " * 100)[:int(capacity * 0.9)])
+    with pytest.raises(MessageTooLong):
+        embed(cover, (b"pesan rahasia " * 100)[:int(capacity * 1.1)])

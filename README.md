@@ -35,4 +35,5 @@ python -m pytest
 ```powershell
 python app/jsteg_f3.py encode -i foto.jpg -f pesan.txt -o stego.jpg
 python app/jsteg_f3.py decode -i stego.jpg
+python app/psnr.py foto.jpg stego.jpg
 ```

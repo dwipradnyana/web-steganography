@@ -1,6 +1,7 @@
 import argparse
 import io
 import os
+import random
 import sys
 
 from PIL import Image, ImageOps
@@ -24,18 +25,44 @@ class Encoder:
     def __init__(self, image, quality, out):
         self.out = out
         # The output has no EXIF data, so the rotation must be applied to the pixels.
-        image = ImageOps.exif_transpose(image).convert('RGB')
-        self.jpeg_encoder = jpegEncoder(image, quality, out, 'by: Jatin Mandav')
+        self.image = ImageOps.exif_transpose(image).convert('RGB')
+        self.jpeg_encoder = jpegEncoder(self.image, quality, out, 'by: Jatin Mandav')
+        self.cover_coeff = self.jpeg_encoder.coeff
 
     def write(self, data):
         self.data = data
+        self.stego_coeff = list(self.cover_coeff)
         self.embedData_f3()
+        self._write_jpeg(self.stego_coeff, self.out)
 
+    def write_cover(self, out):
+        """Write the same JPEG without a message, to measure the embedding alone."""
+        self._write_jpeg(self.cover_coeff, out)
+
+    def _write_jpeg(self, coeff, out):
+        self.jpeg_encoder.coeff = coeff
+        self.jpeg_encoder.out = out
         self.jpeg_encoder.writeHeads()
         self.jpeg_encoder.writeImage()
 
+    def capacity(self):
+        """Estimate how many message bytes fit, after `write`.
+
+        A +-1 coefficient becomes 0 when it has to carry a 0 bit, and then carries
+        nothing, so the capacity depends on the message. The unused coefficients
+        are therefore filled with random bits.
+        """
+        rng = random.Random(0)
+        bits, bit = 0, rng.getrandbits(1)
+        for i in range(self.last_index+1, len(self.cover_coeff)):
+            value = abs(self.cover_coeff[i])
+            if i%64==0 or value==0 or (value==1 and bit==0): continue
+            bits += 1
+            bit = rng.getrandbits(1)
+        return len(self.data) + bits//8
+
     def embedData_f3(self):
-        coeff=self.jpeg_encoder.coeff
+        coeff=self.stego_coeff
         byte_embed=len(self.data)
         if byte_embed>0x7fffffff: byte_embed=0x7fffffff
         bit_embed=byte_embed&1
@@ -58,6 +85,7 @@ class Encoder:
         else:
             # The loop only breaks once every bit is embedded.
             raise MessageTooLong(max(data_index-1,0))
+        self.last_index=i
 
 
 class Decoder:

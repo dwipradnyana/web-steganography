@@ -11,6 +11,7 @@ app_directory = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(app_directory, 'app'))
 
 from jsteg_f3 import Decoder, Encoder, MessageTooLong
+from psnr import compare
 
 app = Flask(__name__)
 
@@ -59,6 +60,21 @@ def read_message(file):
     return text.encode('utf-8')
 
 
+def measure(encoder, stego):
+    cover = io.BytesIO()
+    encoder.write_cover(cover)
+    stego_image = Image.open(stego)
+    return {
+        'quality': QUALITY_DEFAULT,
+        'message_bytes': len(encoder.data),
+        'capacity_bytes': encoder.capacity(),
+        'comparisons': [
+            ('Original image', *compare(encoder.image, stego_image)),
+            ('JPEG without message', *compare(Image.open(cover), stego_image)),
+        ],
+    }
+
+
 @app.errorhandler(413)
 def upload_too_large(error):
     template = 'extract.html' if request.path == '/extract' else 'embed.html'
@@ -87,7 +103,9 @@ def encode():
         # The encoder output must be stored as is: saving it again through PIL
         # would recompress the JPEG and destroy the embedded message.
         stego = io.BytesIO()
-        Encoder(image, QUALITY_DEFAULT, stego).write(data)
+        encoder = Encoder(image, QUALITY_DEFAULT, stego)
+        encoder.write(data)
+        metrics = measure(encoder, stego)
     except MessageTooLong as error:
         return render_template('embed.html', error=(
             f'The message is too long: it is {len(data)} bytes, but only about '
@@ -103,7 +121,7 @@ def encode():
     with open(os.path.join(app.config['DOWNLOAD_FOLDER'], filename), 'wb') as output:
         output.write(stego.getvalue())
 
-    return render_template('embed.html', stego_filename=filename)
+    return render_template('embed.html', stego_filename=filename, metrics=metrics)
 
 
 @app.route('/download/<filename>')

@@ -157,3 +157,11 @@ def test_extract_from_ordinary_image(client, cover_jpg):
 def test_extract_from_flat_image(client):
     flat = jpeg(Image.new("RGB", (64, 64), "white"))
     assert "No readable message" in error_text(extract(client, flat))
+
+
+def test_metrics_are_shown(client, cover_jpg):
+    text = re.sub(r"<[^>]+>|\s+", " ", embed(client, cover_jpg).text)
+    text = re.sub(r"\s+", " ", text)
+    assert re.search(r"Original image [\d.]+ [\d.]+ dB", text)
+    assert re.search(r"JPEG without message [\d.]+ [\d.]+ dB", text)
+    assert re.search(rf"{len(MESSAGE)} of about \d+ bytes", text)

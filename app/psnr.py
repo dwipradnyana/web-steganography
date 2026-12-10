@@ -1,20 +1,30 @@
-import numpy as np
+import argparse
 import math
-from PIL import Image
 
-def calculate_psnr(original, modified):
-    original = np.array(original)
-    modified = np.array(modified)
-    mse = np.mean((original - modified) ** 2)
-    if mse == 0:
-        return float('inf')
-    max_pixel = 255.0
-    psnr = 20 * math.log10(max_pixel / math.sqrt(mse))
-    return psnr
+import numpy as np
+from PIL import Image, ImageOps
 
-original_image = Image.open("gray2.jpeg")
-modified_image = Image.open("stego_gray2.jpeg")
 
-psnr_value = calculate_psnr(original_image, modified_image)
+def compare(original, modified):
+    """Return (MSE, PSNR in dB) of two images, over all RGB channels."""
+    if original.size != modified.size:
+        raise ValueError(f'Image sizes differ: {original.size} and {modified.size}')
+    # float64: subtracting uint8 arrays wraps around and gives a wrong result.
+    original = np.asarray(original.convert('RGB'), dtype=np.float64)
+    modified = np.asarray(modified.convert('RGB'), dtype=np.float64)
+    mse = float(np.mean((original - modified) ** 2))
+    psnr = 10 * math.log10(255 ** 2 / mse) if mse else math.inf
+    return mse, psnr
 
-print("PSNR:", psnr_value)
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('original')
+    parser.add_argument('modified')
+    args = parser.parse_args()
+    mse, psnr = compare(*(
+        ImageOps.exif_transpose(Image.open(path)) for path in (args.original, args.modified)))
+    print(f'MSE: {mse:.4f}')
+    print(f'PSNR: {psnr:.2f} dB')
+
+# python psnr.py original.jpg stego.jpg
