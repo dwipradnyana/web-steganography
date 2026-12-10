@@ -1,19 +1,19 @@
-# Web Steganography
+# Steganografi Gambar dengan F3 dan Simulated Annealing
 
-Aplikasi web (Vue + Flask) untuk menyembunyikan pesan teks di gambar JPEG memakai
-algoritma F3 pada koefisien DCT, lalu mengekstraknya kembali dengan password.
+Aplikasi web (Vue dan Flask) untuk menyembunyikan pesan teks di gambar JPEG memakai
+algoritma F3 pada koefisien DCT, lalu membacanya kembali dengan kata sandi.
 
 ![Menulis pesan di balik foto](docs/tulis-pesan.jpg)
 
 ## Fitur
 
 - Menyembunyikan pesan di foto JPG atau PNG, termasuk emoji dan huruf beraksen
-- Enkripsi pesan dengan password (AES-256-GCM)
+- Enkripsi pesan dengan kata sandi (AES-256-GCM)
 - Urutan penyisipan yang dicari dengan Simulated Annealing supaya foto sesedikit mungkin
   berubah
-- Info kapasitas pesan begitu foto dipilih
+- Informasi kapasitas pesan begitu foto dipilih
 - MSE, PSNR, dan peta piksel yang berubah, dibandingkan dengan F3 biasa
-- Tampilan untuk desktop dan HP
+- Tampilan untuk komputer dan HP
 - Foto dan pesan tidak disimpan di server
 
 ## Tampilan
@@ -26,22 +26,23 @@ algoritma F3 pada koefisien DCT, lalu mengekstraknya kembali dengan password.
 
 | Bagian | Yang dipakai |
 |---|---|
-| Frontend | Vue 3, TypeScript, Vite |
-| Backend | Python, Flask |
-| Pengolahan gambar | NumPy, Pillow, encoder dan decoder JPEG sendiri |
+| Tampilan (frontend) | Vue 3, TypeScript, Vite |
+| Server (backend) | Python, Flask |
+| Pengolahan gambar | NumPy, Pillow, serta penulis dan pembaca JPEG sendiri |
 | Enkripsi | cryptography (AES-256-GCM), scrypt |
-| Test | pytest |
+| Pengujian | pytest |
 
 ## Cara kerja
 
-1. Pesan dienkripsi dengan AES-256-GCM. Kuncinya dibuat dari password (scrypt).
-2. Koefisien AC dibagi menjadi 16 kelompok: 8 rentang frekuensi untuk luminance dan
-   8 untuk chrominance. Password menentukan urutan koefisien di dalam tiap kelompok.
+1. Pesan dienkripsi dengan AES-256-GCM. Kuncinya dibuat dari kata sandi (scrypt).
+2. Koefisien AC dibagi menjadi 16 kelompok: 8 rentang frekuensi untuk kecerahan
+   (luminance) dan 8 untuk warna (chrominance). Kata sandi menentukan urutan koefisien di dalam tiap kelompok.
 3. Simulated Annealing mencari urutan kelompok dengan perkiraan MSE terkecil.
    Tetangga sebuah solusi adalah urutan yang dua kelompoknya ditukar.
-4. Urutan terbaik disimpan di header, jadi penerima hanya butuh password.
+4. Urutan terbaik disimpan di bagian awal data (header), jadi penerima hanya butuh kata
+   sandi.
 
-Header dan enkripsi menambah 40 byte ke setiap pesan. Kodenya ada di
+Bagian awal dan enkripsi menambah 40 byte ke setiap pesan. Kodenya ada di
 `app/stego_sa.py`, dan parameter Simulated Annealing ada di bagian atas file itu.
 
 ## Hasil pengujian
@@ -49,7 +50,7 @@ Header dan enkripsi menambah 40 byte ke setiap pesan. Kodenya ada di
 PSNR terhadap JPEG yang sama tanpa pesan, jadi hanya mengukur efek penyisipan. Makin
 tinggi makin baik.
 
-| Foto | Pesan | F3, quality 50 | SA, quality 50 | F3, quality 80 | SA, quality 80 |
+| Foto | Pesan | F3, kualitas 50 | SA, kualitas 50 | F3, kualitas 80 | SA, kualitas 80 |
 |---|---|---|---|---|---|
 | astronaut | 256 byte | 38,35 dB | **45,23 dB** | 43,44 dB | **52,53 dB** |
 | coffee | 256 byte | 37,23 dB | **44,76 dB** | 43,01 dB | **52,30 dB** |
@@ -59,7 +60,7 @@ tinggi makin baik.
 | chelsea | 600 byte | 34,75 dB | **39,77 dB** | 39,65 dB | **48,86 dB** |
 
 Foto uji berasal dari dataset scikit-image, diperkecil menjadi 384×256. Nilai SA adalah
-rata-rata 10 percobaan dengan password berbeda (simpangan baku paling besar 0,10 dB).
+rata-rata 10 percobaan dengan kata sandi berbeda (simpangan baku paling besar 0,10 dB).
 
 Terhadap foto asli, kenaikan PSNR-nya hanya 0,3 sampai 1,1 dB, karena sebagian besar
 perubahan berasal dari kompresi JPEG.
@@ -68,21 +69,21 @@ perubahan berasal dari kompresi JPEG.
 
 - Pesan hilang kalau gambar hasil diedit, diperkecil, atau dikompres ulang.
 - Ketahanan terhadap steganalisis belum diuji.
-- Password yang lupa tidak bisa dipulihkan.
+- Kata sandi yang lupa tidak bisa dipulihkan.
 
 ## Struktur folder
 
 ```
 app.py              Server Flask dan API
 app/
-  stego_sa.py       Enkripsi, Simulated Annealing, penyisipan, dan ekstraksi
-  jsteg_f3.py       F3 biasa, sebagai pembanding, dan CLI
-  jpeg_encoder.py   Encoder JPEG
-  jpeg_decoder.py   Decoder JPEG
+  stego_sa.py       Enkripsi, Simulated Annealing, penyisipan, dan pembacaan pesan
+  jsteg_f3.py       F3 biasa sebagai pembanding, bisa dari terminal
+  jpeg_encoder.py   Penulis JPEG (encoder)
+  jpeg_decoder.py   Pembaca JPEG (decoder)
   psnr.py           MSE dan PSNR
   B.py              Tabel kuantisasi, Huffman, dan zigzag
 frontend/src/       Tampilan Vue
-tests/              Test otomatis
+tests/              Pengujian otomatis
 docs/               Gambar untuk README
 ```
 
@@ -113,7 +114,7 @@ Jangan edit atau kompres ulang gambar hasil (misalnya dikirim sebagai foto lewat
 aplikasi chat), karena pesan di dalamnya akan rusak.
 
 Batasan: foto JPG atau PNG maksimal 16 megapiksel dan 10 MB. Panjang pesan yang muat
-tergantung detail dan quality fotonya. Batasnya dihitung dalam byte UTF-8, jadi huruf
+tergantung detail dan kualitas fotonya. Batasnya dihitung dalam byte UTF-8, jadi huruf
 beraksen dan emoji memakan 2 sampai 4.
 
 ## Mengubah tampilan
@@ -131,25 +132,25 @@ Buka alamat yang ditampilkan Vite. Perubahan langsung terlihat. Setelah selesai,
 
 ## API
 
-| Alamat | Isian | Jawaban |
+| Alamat | Data yang dikirim | Jawaban |
 |---|---|---|
 | `POST /api/capacity` | `photo`, `quality` | Jumlah byte yang muat |
-| `POST /api/hide` | `photo`, `message`, `password`, `quality` (50 atau 80) | Satu JSON per baris: progres, lalu hasil beserta MSE dan PSNR |
+| `POST /api/hide` | `photo`, `message`, `password`, `quality` (kualitas, 50 atau 80) | Satu JSON per baris: kemajuan proses, lalu hasil beserta MSE dan PSNR |
 | `POST /api/read` | `photo`, `password` | Pesan, atau 404 |
 
-Untuk mode debug saat development, jalankan `$env:FLASK_DEBUG = "1"` dulu. Jangan
+Untuk melihat rincian kesalahan saat mengembangkan (mode debug), jalankan `$env:FLASK_DEBUG = "1"` dulu. Jangan
 dipakai di server publik.
 
-## Test
+## Menjalankan pengujian
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .venv\Scripts\python.exe -m pytest
 ```
 
-## CLI (F3 biasa)
+## Memakai F3 biasa lewat terminal
 
-CLI ini memakai F3 tanpa password dan tanpa Simulated Annealing, untuk pembanding.
+Perintah ini memakai F3 tanpa kata sandi dan tanpa Simulated Annealing, untuk pembanding.
 Hasilnya tidak bisa dibaca lewat web, dan sebaliknya.
 
 ```powershell
@@ -160,7 +161,7 @@ python app/psnr.py foto.jpg stego.jpg
 
 ## Kredit
 
-Encoder dan decoder JPEG serta implementasi awal F3 berasal dari kode Jatin Mandav dan
+Penulis dan pembaca JPEG serta implementasi awal F3 berasal dari kode Jatin Mandav dan
 Yogy Kwan (`app/jsteg_f3.py`, `app/B.py`), lalu dimodifikasi.
 
 Foto contoh di README berasal dari dataset scikit-image (`data.coffee`, Rachel Michetti,
