@@ -171,8 +171,8 @@ class jpegDecoder(object):
     def readImage(self):
         pred = create(0, self.nf)
         self.CNT = 0
-        buff = create(0, 2 * 8 * 8 * self.get_block_count())
-        pos, mcu_count = 0, 0
+        buff = []
+        mcu_count = 0
         while True:
             for n_comp in range(0, self.nf):
                 for cnt in range(self.h[n_comp] * self.v[n_comp]):
@@ -183,9 +183,7 @@ class jpegDecoder(object):
                     pred[n_comp] = self.zz[0]
                     self.hftbl = self.ta[n_comp] * 2 + 1
                     self.decode_ac_coefficients()
-                    for lp in range(64):
-                        buff[pos] = self.zz[lp]
-                        pos += 1
+                    buff.extend(self.zz)
             mcu_count += 1
             if mcu_count == self.ri:
                 mcu_count = 0
@@ -204,7 +202,7 @@ class jpegDecoder(object):
                         print('ERROR: last byte: %X' % self.get_byte())
                     print('File Does not end with EOI')
                 break
-        self.coeff=buff[:pos]
+        self.coeff=buff
 
     def get_next_bit(self):
         if not self.CNT:
@@ -217,14 +215,6 @@ class jpegDecoder(object):
         self.CNT -= 1
         self.B <<= 1
         return BIT
-
-    def get_block_count(self):
-        square = lambda x: x * x
-        if self.nf == 1:
-            return square((self.x + 7) / 8)
-        elif self.nf == 3:
-            return 6 * square((self.x + 15) / 16)
-        else: print('components\'s number is neither 1 nor 3')
 
     def _internal_decode(self):
         i, cd = 1, self.get_next_bit()

@@ -1,22 +1,14 @@
-import sys
-import os
 import argparse
-from PIL import Image
 import io
+import os
+import sys
 
-from jpeg_encoder import *
-from jpeg_decoder import *
+from PIL import Image
 
-import math
-import random
-from B import *
+from B import ZAGZIG
+from jpeg_decoder import jpegDecoder
+from jpeg_encoder import jpegEncoder
 
-from tqdm import tqdm
-
-def create(value=None, *args):
-    if len(args) and args[0]:
-        return [create(value,*args[1:]) for i in range(round(args[0]))]
-    else: return value
 
 class Encoder:
     def __init__(self, image, quality, out):
@@ -25,7 +17,6 @@ class Encoder:
 
     def write(self, data):
         self.data = data
-        # self.password = password
         self.jpeg_encoder.writeHeads()
 
         self.embedData_f3()
@@ -52,6 +43,7 @@ class Encoder:
                 bit_embed=byte_embed&1
                 byte_embed>>=1
                 need_embed-=1
+
 class Decoder:
     def __init__(self, data, out):
         self.out = out
@@ -59,7 +51,6 @@ class Decoder:
         self.jpeg_decoder = jpegDecoder(data)
 
     def read(self):
-        # self.password = password
         self.jpeg_decoder.readHeads()
         self.jpeg_decoder.readImage()
 
@@ -90,77 +81,42 @@ class Decoder:
                 byte_extract=0
                 finish+=1
 
-'''
-cover_dir = 'covers_jpeg/'
-stego_dir = 'stegos_jpeg/'
-message_file = 'message.txt'
-empty_file = 'empty_file.txt'
-quality = 90
-password = '1111111111'
 
-for img in tqdm(os.listdir(cover_dir)):
-    path = os.path.join(cover_dir, img)
-    stego_path = os.path.join(stego_dir, 'stego_' + img)
-    image = Image.open(path)
-    file_ = open(message_file, 'r')
-    data = ''.join(file_)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('METHOD', help='"ENCODE" or "DECODE"')
+    parser.add_argument('-i', '--image', required=True, help='Input Image')
+    parser.add_argument('-f', '--datafile', help='Input Data File to Encode')
+    parser.add_argument('-o', '--output', help='Path to Output File')
+    parser.add_argument('-q', '--quality', type=int, default=80, help='Quality of JPG image')
+    args = parser.parse_args()
 
-    output = open(stego_path, 'wb')
-    encoder = Encoder(image, quality, output)
-    encoder.write(data, password)
-    output.close()
-
-'''
-parser = argparse.ArgumentParser()
-parser.add_argument('METHOD', help='"ENCODE" or "DECODE"')
-parser.add_argument('-i', '--image', help='Input Image')
-parser.add_argument('-f', '--datafile', help='Input Data File to Encode')
-parser.add_argument('-o', '--output', help='Path to Output File')
-parser.add_argument('-p', '--password', help='Input Password', default='123456')
-parser.add_argument('-q', '--quality', default=80, help='Quality of JPG image')
-
-args = parser.parse_args()
-
-if args.METHOD.lower() == 'encode' or args.METHOD.lower() == 'e':
     if not os.path.exists(args.image):
-        print('Image not Found!')
-        sys.exit(1)
-    else:
-        image = Image.open(args.image)
+        sys.exit('Image not Found!')
 
-    if not os.path.exists(args.datafile):
-        print('Data File not Found!')
-        sys.exit(1)
-    else:
-        file_ = open(args.datafile, 'r')
-        data = ''.join(file_)
-
-    if not args.output:
-        args.output = 'stego.jpg'
-
-    output = open(args.output, 'wb')
-    encoder = Encoder(image, args.quality, output)
-    encoder.write(data)
-    output.close()
-elif args.METHOD.lower() == 'decode' or args.METHOD.lower() == 'd':
-    if args.output:
-        output = open(args.output, 'w')
-    else:
-        output = io.StringIO()
-
-        if not os.path.exists(args.image):
-            print('Image not Found!')
-            sys.exit(1)
+    method = args.METHOD.lower()
+    if method in ('encode', 'e'):
+        if not args.datafile or not os.path.exists(args.datafile):
+            sys.exit('Data File not Found!')
+        with open(args.datafile, 'r') as file_:
+            data = file_.read()
+        with open(args.output or 'stego.jpg', 'wb') as output:
+            Encoder(Image.open(args.image), args.quality, output).write(data)
+    elif method in ('decode', 'd'):
+        with open(args.image, 'rb') as image:
+            output = io.StringIO()
+            Decoder(image.read(), output).read()
+        if args.output:
+            with open(args.output, 'w') as file_:
+                file_.write(output.getvalue())
         else:
-            image = open(args.image, 'rb')
-            decoder = Decoder(image.read(), output)
-            decoder.read()
+            print(output.getvalue())
+    else:
+        parser.error('METHOD must be "ENCODE" or "DECODE"')
 
-            if not args.output:
-                print(output.getvalue())
 
-            image.close()
-            output.close()
+if __name__ == '__main__':
+    main()
 
 # python jsteg_f3.py encode -i image.jpeg -f abc.txt -o output.jpeg
 # python jsteg_f3.py decode -i output.jpeg
