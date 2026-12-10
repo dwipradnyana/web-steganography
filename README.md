@@ -29,11 +29,24 @@ Buka http://127.0.0.1:5000. Gambar hasil disimpan di folder `download/`.
 Jangan edit atau kompres ulang gambar hasil (misalnya dikirim sebagai foto lewat
 aplikasi chat), karena pesan di dalamnya akan rusak.
 
+Pesan bisa diketik langsung atau diunggah sebagai file. Quality JPEG bisa dipilih dari
+50 sampai 90.
+
 Batasan: gambar `.jpg`/`.jpeg` maksimal 16 megapiksel, pesan `.txt` UTF-8, dan
 total upload maksimal 10 MB. Panjang pesan yang muat tergantung detail gambarnya.
 
 Untuk mode debug saat development, jalankan `$env:FLASK_DEBUG = "1"` dulu. Jangan
 dipakai di server publik.
+
+## Mengubah tampilan
+
+`static/css/main.css` adalah hasil build Tailwind. Kalau memakai class baru di
+`templates/`, build ulang:
+
+```powershell
+npm install
+npx tailwindcss -i ./static/src/input.css -o ./static/css/main.css
+```
 
 ## Test
 
@@ -52,3 +65,8 @@ python app/jsteg_f3.py encode -i foto.jpg -f pesan.txt -o stego.jpg
 python app/jsteg_f3.py decode -i stego.jpg
 python app/psnr.py foto.jpg stego.jpg
 ```
+
+## Kredit
+
+Encoder dan decoder JPEG serta implementasi awal F3 berasal dari kode Jatin Mandav dan
+Yogy Kwan (`app/jsteg_f3.py`, `app/B.py`), lalu dimodifikasi.

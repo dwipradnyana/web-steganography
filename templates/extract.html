@@ -1,23 +1,5 @@
 {% extends 'index.html' %} {% block title %}Extract Message{% endblock %}
 {%block content %}
-<script>
-  function previewImage(input) {
-    const preview = document.getElementById("image-preview");
-    const placeholder = document.getElementById("placeholder");
-
-    const file = input.files[0];
-
-    if (file) {
-      preview.src = URL.createObjectURL(file);
-      preview.classList.remove("hidden");
-      placeholder.classList.add("hidden");
-    } else {
-      preview.src = "";
-      preview.classList.add("hidden");
-      placeholder.classList.remove("hidden");
-    }
-  }
-</script>
 <div class="center-container mt-32">
   <div
     class="container mx-auto p-9 bg-white rounded-md shadow-md border border-slate-200"
@@ -37,16 +19,10 @@
       </a>
     </div>
     <h1 class="text-2xl font-bold mb-4 text-center">Extract Message</h1>
-    <!-- <div class="flex flex-col mb-4"> -->
     <div class="flex items-center justify-center h-auto w-auto">
-      <input
-        type="file"
-        id="image-input"
-        class="hidden"
-        onchange="previewImage(this)"
-      />
       <img
         id="image-preview"
+        alt="Preview"
         class="hidden"
         style="max-width: 30%; max-height: 30%; margin-top: 10px"
       />
@@ -63,18 +39,18 @@
       method="POST"
       enctype="multipart/form-data"
     >
-      <label for="image-input" class="block text-gray-700 font-bold mb-2">
+      <label for="file" class="block text-gray-700 font-bold mb-2">
         Stego Image:
       </label>
       <input
-        input
         type="file"
+        id="file"
         name="file"
         class="w-full p-1 border border-gray-200 rounded-md"
         accept=".jpg,.jpeg"
+        required
         onchange="previewImage(this)"
       />
-      <!-- </div> -->
       <div class="flex flex-col mb-4">
         <label for="password" class="block text-gray-700 font-bold mb-2">
           Password:
@@ -89,30 +65,28 @@
         />
       </div>
 
-      <div class="flex flex-col mb-4">
-        <label for="message-input" class="block text-gray-700 font-bold mb-2">
-          Secret Message:
-        </label>
-        {% if decoded_message %}
-        <div class="flex flex-col mb-4">
-          <textarea
-            id="message-output"
-            class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
-            rows="10"
-            readonly
-          >
-{{ decoded_message }}</textarea
-          >
-        </div>
-        {% endif %}
-      </div>
-
       <button
+        data-busy="Extracting..."
         class="justify-center rounded-md bg-blue-900 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
       >
         Extract Message
       </button>
 
+      {% if decoded_message %}
+      <div class="flex flex-col mt-4">
+        <label for="message-output" class="block text-gray-700 font-bold mb-2">
+          Secret Message:
+        </label>
+        <textarea
+          id="message-output"
+          class="w-full p-2 border border-gray-200 rounded-md text-gray-700"
+          rows="10"
+          readonly
+        >
+{{ decoded_message }}</textarea
+        >
+      </div>
+      {% endif %}
       {% if error %}
       <div
         class="bg-yellow-100 border-m-4 border-yellow-500 text-yellow-700 p-3 mt-4"

@@ -26,7 +26,7 @@ class Encoder:
         self.out = out
         # The output has no EXIF data, so the rotation must be applied to the pixels.
         self.image = ImageOps.exif_transpose(image).convert('RGB')
-        self.jpeg_encoder = jpegEncoder(self.image, quality, out, 'by: Jatin Mandav')
+        self.jpeg_encoder = jpegEncoder(self.image, quality, out, None)
         self.cover_coeff = self.jpeg_encoder.coeff
 
     def write(self, data):

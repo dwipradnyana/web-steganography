@@ -20,8 +20,10 @@ IMAGE_EXTENSIONS = {'jpg', 'jpeg'}
 MESSAGE_EXTENSIONS = {'txt'}
 MAX_UPLOAD_MB = 10
 MAX_MEGAPIXELS = 16
+QUALITIES = (50, 60, 70, 80, 90)
 QUALITY_DEFAULT = 50
 app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_MB * 1024 * 1024
+app.config['MAX_FORM_MEMORY_SIZE'] = app.config['MAX_CONTENT_LENGTH']
 app.config['DOWNLOAD_FOLDER'] = os.path.join(app_directory, 'download')
 
 
@@ -51,7 +53,19 @@ def read_cover(file):
     return image
 
 
-def read_message(file):
+def read_message():
+    """Return the typed or uploaded message as UTF-8 bytes."""
+    # Browsers send line breaks in a textarea as CRLF.
+    typed = request.form.get('message_text', '').replace('\r\n', '\n')
+    file = request.files.get('message')
+    if file is None or file.filename == '':
+        if not typed:
+            raise InvalidInput('Please type a message or select a message file.')
+        return typed.encode('utf-8')
+    if typed:
+        raise InvalidInput('Please type a message or select a message file, not both.')
+
+    file = get_upload('message', 'message', MESSAGE_EXTENSIONS)
     try:
         text = file.read().decode('utf-8-sig')
     except UnicodeDecodeError:
@@ -61,7 +75,19 @@ def read_message(file):
     return text.encode('utf-8')
 
 
-def measure(encoder, stego, message):
+def get_quality():
+    quality = request.form.get('quality', str(QUALITY_DEFAULT))
+    if quality not in map(str, QUALITIES):
+        raise InvalidInput('Please select a quality from the list.')
+    return int(quality)
+
+
+@app.context_processor
+def form_defaults():
+    return {'qualities': QUALITIES, 'quality_default': QUALITY_DEFAULT}
+
+
+def measure(encoder, stego, message, quality):
     cover, plain_f3 = io.BytesIO(), io.BytesIO()
     encoder.write_cover(cover)
     cover_image, stego_image = Image.open(cover), Image.open(stego)
@@ -77,7 +103,7 @@ def measure(encoder, stego, message):
     except MessageTooLong:
         pass
     return {
-        'quality': QUALITY_DEFAULT,
+        'quality': quality,
         'message_bytes': len(message),
         'capacity_bytes': stego_sa.capacity(encoder),
         'comparisons': comparisons,
@@ -110,27 +136,29 @@ def encode():
 
     try:
         file = get_upload('file', 'cover image', IMAGE_EXTENSIONS)
-        data = read_message(get_upload('message', 'message', MESSAGE_EXTENSIONS))
+        data = read_message()
+        quality = get_quality()
         password = get_password()
         image = read_cover(file)
     except InvalidInput as error:
-        return render_template('embed.html', error=error)
+        return render_template('embed.html', form=request.form, error=error)
 
     try:
         # The encoder output must be stored as is: saving it again through PIL
         # would recompress the JPEG and destroy the embedded message.
         stego = io.BytesIO()
-        encoder = Encoder(image, QUALITY_DEFAULT, stego)
+        encoder = Encoder(image, quality, stego)
         stego_sa.embed(encoder, data, password, stego)
-        metrics = measure(encoder, stego, data)
+        metrics = measure(encoder, stego, data, quality)
     except MessageTooLong as error:
-        return render_template('embed.html', error=(
+        return render_template('embed.html', form=request.form, error=(
             f'The message is too long: it is {len(data)} bytes, but only about '
             f'{error.capacity} bytes fit in this image.'))
     except Exception:
         app.logger.exception('Embedding failed')
         return render_template(
-            'embed.html', error='The message could not be embedded in this image.')
+            'embed.html', form=request.form,
+            error='The message could not be embedded in this image.')
 
     stem = os.path.splitext(secure_filename(file.filename))[0] or 'image'
     filename = f'stego_{stem}_{uuid4().hex}.jpg'

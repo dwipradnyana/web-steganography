@@ -1,23 +1,5 @@
 {% extends 'index.html' %} {% block title %}Embed Message{% endblock %} {%block
 content %}
-<script>
-  function previewImage(input) {
-    const preview = document.getElementById("image-preview");
-    const placeholder = document.getElementById("placeholder");
-
-    const file = input.files[0];
-
-    if (file) {
-      preview.src = URL.createObjectURL(file);
-      preview.classList.remove("hidden");
-      placeholder.classList.add("hidden");
-    } else {
-      preview.src = "";
-      preview.classList.add("hidden");
-      placeholder.classList.remove("hidden");
-    }
-  }
-</script>
 <div class="center-container mt-32">
   <div
     class="container mx-auto p-9 bg-white rounded-md shadow-md border border-slate-200"
@@ -38,14 +20,9 @@ content %}
     </div>
     <h1 class="text-2xl font-bold mb-4 text-center">Embed Message</h1>
     <div class="flex items-center justify-center h-auto w-auto">
-      <input
-        type="file"
-        id="image-input"
-        class="hidden"
-        onchange="previewImage(this)"
-      />
       <img
         id="image-preview"
+        alt="Preview"
         class="hidden"
         style="max-width: 30%; max-height: 30%; margin-top: 10px"
       />
@@ -62,7 +39,7 @@ content %}
       method="POST"
       enctype="multipart/form-data"
     >
-      <label for="image-input" class="block text-gray-700 font-bold mb-2">
+      <label for="file" class="block text-gray-700 font-bold mb-2">
         Cover Image:
       </label>
       <input
@@ -71,26 +48,52 @@ content %}
         name="file"
         class="w-full p-1 border border-gray-200 rounded-md"
         accept=".jpg,.jpeg"
+        required
         onchange="previewImage(this)"
       />
-      <div class="flex flex-col mb-4">
-        <label for="message-input" class="block text-gray-700 font-bold mb-2">
+      <div class="flex flex-col mb-4 mt-4">
+        <label for="message_text" class="block text-gray-700 font-bold mb-2">
           Secret Message:
         </label>
-        <div class="textarea-container" style="position: relative">
-          <input
-            type="file"
-            id="message"
-            name="message"
-            class="w-full p-1 border border-gray-200 rounded-md"
-            accept=".txt"
-          />
-          <p
-            id="character-count"
-            style="position: absolute; bottom: 5px; right: 10px"
-            class="text-sm text-gray-500 mt-1"
-          ></p>
-        </div>
+        <textarea
+          id="message_text"
+          name="message_text"
+          rows="4"
+          class="w-full p-2 border border-gray-200 rounded-md"
+        >
+{{ form.message_text if form }}</textarea
+        >
+        <label for="message" class="block text-sm text-gray-600 mt-2 mb-2">
+          Or upload a .txt file (UTF-8):
+        </label>
+        <input
+          type="file"
+          id="message"
+          name="message"
+          class="w-full p-1 border border-gray-200 rounded-md"
+          accept=".txt"
+        />
+      </div>
+      <div class="flex flex-col mb-4">
+        <label for="quality" class="block text-gray-700 font-bold mb-2">
+          JPEG Quality:
+        </label>
+        <select
+          id="quality"
+          name="quality"
+          class="w-full p-2 border border-gray-200 rounded-md bg-white"
+        >
+          {% set selected = form.quality if form and form.quality else quality_default %}
+          {% for quality in qualities %}
+          <option value="{{ quality }}" {% if quality|string == selected|string %}selected{% endif %}>
+            {{ quality }}
+          </option>
+          {% endfor %}
+        </select>
+        <p class="text-sm text-gray-600 mt-2">
+          A higher quality looks better and fits a longer message, but makes a
+          larger file.
+        </p>
       </div>
       <div class="flex flex-col mb-4">
         <label for="password" class="block text-gray-700 font-bold mb-2">
@@ -106,6 +109,7 @@ content %}
         />
       </div>
       <button
+        data-busy="Embedding..."
         class="justify-center rounded-md bg-blue-900 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
       >
         Embed Message
